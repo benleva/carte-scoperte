@@ -1,5 +1,5 @@
 // Carte premio: il finale della partita. Ogni partita ne riceve una sola, uguale per entrambi.
-import { esito } from './carte.js?v=10';
+import { esito } from './carte.js?v=11';
 export const PREMI = {
   sintonia: { nome: 'Cuori in sintonia', bg: '#FFC42E', ink: '#22131F', testo: 'Nessun punto rosso e un incontro fissato. Le due metà combaciano: il resto si scopre di persona.',
     stasera: ['Qual è la prima cosa che hai pensato di me?', 'Cosa ti piacerebbe fare dopo il primo caffè?', 'Cosa devo sapere di te prima di vederci?'] },

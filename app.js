@@ -1,7 +1,7 @@
-import { API, KEY, GIRO } from './config.js?v=10';
-import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=10';
-import { premio, immagine } from './premi.js?v=10';
-import { disegno, viso } from './disegni.js?v=10';
+import { API, KEY, GIRO } from './config.js?v=11';
+import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=11';
+import { premio, immagine } from './premi.js?v=11';
+import { disegno, viso } from './disegni.js?v=11';
 
 const $app = document.getElementById('app'), $avv = document.getElementById('avviso');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -398,7 +398,7 @@ async function proteggi() {
   const q = new URLSearchParams(location.search).get('stanza') || '', [h, t] = location.hash.slice(1).split('~'), st = [h, q].find(x => /^[a-z0-9]{12}$/.test(x)) || '';
   const k = stanze().map(c => [c, mem.get('s.' + c)]); if (st && t) k.unshift([st, t]);
   const ch = k.filter(x => /^[a-f0-9]{64}$/.test(x[1])).slice(0, 30).map(x => x.join('-')).join('.');
-  const pronto = await fetch('https://cartescoperte.online/config.js', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout?.(6000) }).then(() => 1, () => 0);
+  const pronto = await fetch('https://cartescoperte.online/config.js', { cache: 'no-store', signal: AbortSignal.timeout?.(6000) }).then(r => r.ok, () => false);
   location.replace((pronto ? 'https://cartescoperte.online/' : 'https://ubipin.it/gioco/') + (ch ? `#sposta~${ch}~${st}` : st ? '#' + st : ''));
 }
 if (location.protocol === 'http:' && location.hostname.endsWith('cartescoperte.online')) proteggi(); else apri();
