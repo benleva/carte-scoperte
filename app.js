@@ -1,7 +1,7 @@
-import { API, KEY, GIRO } from './config.js?v=8';
-import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=8';
-import { premio, immagine } from './premi.js?v=8';
-import { disegno, viso } from './disegni.js?v=8';
+import { API, KEY, GIRO } from './config.js?v=9';
+import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=9';
+import { premio, immagine } from './premi.js?v=9';
+import { disegno, viso } from './disegni.js?v=9';
 
 const $app = document.getElementById('app'), $avv = document.getElementById('avviso');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -81,12 +81,33 @@ function guida() {
   const freccia = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>';
   const passi = iOS ? [`Apri questa pagina in Safari e tocca Condividi ${freccia}. Se non lo vedi, tocca prima i tre puntini.`, 'Scorri e scegli «Aggiungi alla schermata Home».', 'Lascia acceso «Apri come app web», se compare, e tocca «Aggiungi».', 'Da ora apri il gioco dalla nuova icona.']
     : ['Apri questa pagina in Chrome e tocca i tre puntini in alto a destra.', 'Scegli «Aggiungi a schermata Home» oppure «Installa app».', 'Conferma, poi apri il gioco dalla nuova icona.'];
-  metti('guida', `<section class="carta"><h1>Il gioco a tutto schermo</h1><div class="giu"><p>Con l’icona sulla schermata Home il gioco si apre senza le barre del browser.</p></div>
+  metti('guida', `<section class="carta"><h1>Il gioco a tutto schermo</h1><div class="giu"><p>Con l’icona sulla schermata Home il gioco si apre senza le barre del browser e può avvisarti quando tocca a te.</p></div>
     ${installa ? '' : `<ol class="passi">${passi.map(x => `<li><span>${x}</span></li>`).join('')}</ol>`}<div class="spazio"></div>
     <div class="giu">${iOS && token ? '<p class="nota">La partita continua nell’icona. Non mandare ad altri il link di questa pagina: è la tua chiave personale.</p>' : ''}${installa ? '<button class="b" data-a="installa">Aggiungi adesso</button>' : ''}<button class="b ${installa ? 'due' : ''}" data-a="chiudiguida">Torna al gioco</button></div></section>`, '#C9E265', '#22131F');
 }
 const incolla = () => metti('incolla', `<section class="carta"><h1>Incolla qui il link</h1><div class="giu"><p>È quello che ti ha mandato l’altra persona in chat.</p></div><div class="spazio"></div>
   <div class="giu"><input class="campo" id="link" autocomplete="off" autocapitalize="off" aria-label="Link della stanza" placeholder="https://…"><button class="b" data-a="vailink">Entra</button><button class="link" data-a="casa">Torna all’inizio</button></div></section>`, '#8CCBFF', '#22131F');
+
+// ---------- notifiche ----------
+// Su iPhone esistono solo nel gioco aperto dalla schermata Home; sul vecchio indirizzo restano spente.
+const puoAvvisare = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !location.pathname.startsWith('/gioco');
+const suona = k => { const d = JSON.stringify({ code: codice, token, kind: k }); fetch(`${API}/functions/v1/game-push`, { method: 'POST', keepalive: true, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: d }).catch(() => {}); };
+const byte = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function iscrivi() {
+  const c = codice, t = token;
+  await navigator.serviceWorker.register('sw.js'); const reg = await navigator.serviceWorker.ready;
+  const s = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: byte(await rpc('game_push_key', {})) });
+  const j = s.toJSON(), d = await rpc('game_push_sub', { p_code: c, p_token: t, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  if (d.ok) mem.set('n.' + c, 1);
+}
+const avvisamiB = () => puoAvvisare() && Notification.permission === 'default' ? '<button class="link" data-a="avvisami">Avvisami quando tocca a me</button>' : '';
+let tentata = '';
+function rinnova() { // permesso gia' dato: vale anche per le stanze nuove
+  if (!puoAvvisare() || Notification.permission !== 'granted' || tentata === codice) return;
+  tentata = codice; iscrivi().catch(() => {});
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const c = e.data?.code; if (/^[a-z0-9]{12}$/.test(c) && c !== codice) location.hash = c; });
+document.addEventListener('visibilitychange', () => { if (document.hidden && token && S) fetch(`${API}/rest/v1/rpc/game_away`, { method: 'POST', keepalive: true, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: codice, p_token: token }) }).catch(() => {}); });
 
 // ---------- ingresso ----------
 function home() {
@@ -146,6 +167,7 @@ async function entra() {
   codice = d.code; token = d.token; L = { entrato: !!era };
   if (location.hash.slice(1) !== codice) history.pushState(null, '', '#' + codice);
   await gioco('game_state');
+  if (era) suona('entrato');
 }
 
 // ---------- le mie partite ----------
@@ -183,6 +205,7 @@ function disegna() {
   const f = JSON.stringify([resto, Object.keys(players), L.pos, L.aperta, L.cambia, L.via, L.entrato && !L.via && S.players[1].online, L.riassunto]);
   if (f === firma) return tic();
   firma = f;
+  rinnova();
   const k = S.deck[S.step];
   if (L.entrato && !L.via && !S.players[1].online) return entrato();
   if (!S.players[2] && !L.via && !Object.keys(S.done).length) return stanza();
@@ -197,10 +220,10 @@ const linkStanza = () => location.origin + location.pathname + '#' + codice;
 function stanza() {
   metti('stanza', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">Ora manda il link</h1>${disegno('home')}
     <div class="sopra giu"><p><strong>Si gioca in due:</strong> l’altra persona deve aprire il link dal suo telefono e toccare «Entra». Intanto tu puoi già rispondere.</p>
-    <button class="b" data-a="manda">Manda il link</button><div class="due-b"><button class="b due" data-a="copia">Copia il link</button><button class="b due" style="flex:1" data-a="via">Inizia a rispondere</button></div>${inApp ? '' : '<button class="link" data-a="guida">Metti il gioco sulla schermata Home</button>'}</div></section>`, '#8CCBFF', '#22131F');
+    <button class="b" data-a="manda">Manda il link</button><div class="due-b"><button class="b due" data-a="copia">Copia il link</button><button class="b due" style="flex:1" data-a="via">Inizia a rispondere</button></div>${avvisamiB() || (inApp ? '' : '<button class="link" data-a="guida">Metti il gioco sulla schermata Home</button>')}</div></section>`, '#8CCBFF', '#22131F');
 }
 // quando manca ancora il secondo giocatore, ogni schermata d'attesa offre di nuovo il link
-const rimanda = () => S.players[2] ? avvisaB('tocca') : '<button class="b" data-a="manda">Manda di nuovo il link</button>';
+const rimanda = () => (S.players[2] ? avvisaB('tocca') : '<button class="b" data-a="manda">Manda di nuovo il link</button>') + avvisamiB();
 // avviso nella chat dei due: il gioco prepara il messaggio, lo manda chi gioca
 const AVVISI = { tocca: 'Ho risposto, ora tocca a te!', entrato: 'Sono nella stanza, si gioca!', accordo: 'Ti ho fatto una proposta: guarda se ti va bene.' };
 const avvisaB = k => `<button class="b due" data-a="avvisa" data-k="${k}">Avvisa ${esc(nome(altro()))} in chat</button>`;
@@ -313,13 +336,20 @@ async function condividi(text, solo) {
   try { await navigator.clipboard.writeText(solo ? text : `${text} ${linkStanza()}`); avviso('Messaggio copiato. Incollalo in chat.'); } catch { copia(); }
 }
 async function copia() { try { await navigator.clipboard.writeText(linkStanza()); avviso('Link copiato. Incollalo in chat.'); } catch { prompt('Copia questo link:', linkStanza()); } }
-const proponi = (kind, body) => { const k = attuale(); return azione(async () => { await gioco('game_deal', { p_card: k, p_kind: kind, p_body: body }); L.cambia = null; firma = ''; if (S) disegna(); }); };
+const proponi = (kind, body) => { const k = attuale(); return azione(async () => { await gioco('game_deal', { p_card: k, p_kind: kind, p_body: body }); suona('accordo'); L.cambia = null; firma = ''; if (S) disegna(); }); };
 const A = {
   nuova() { L = {}; scelta(); },
   percorso(e) { L.percorso = e.dataset.k; nuova(); },
   riprendi() { location.hash = stanze()[0]; },
   partite, va(e) { location.hash = e.dataset.c; },
   casa() { history.pushState(null, '', location.pathname); apri(); },
+  async avvisami() {
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') { firma = ''; disegna(); return avviso('Avvisi non attivati. Puoi cambiare idea nelle impostazioni del telefono.'); }
+    tentata = codice; firma = '';
+    try { await iscrivi(); avviso('Fatto: ti avviso quando tocca a te.'); } catch { avviso('Non riesco ad attivare gli avvisi su questo telefono.'); }
+    if (S) disegna();
+  },
   riassunto() { L.riassunto = true; disegna(); }, alpremio() { L.riassunto = L.sicuro = false; disegna(); },
   domanda() { return condividi(`Domanda per stasera: ${premio(S, codice).domanda}`, true); },
   async foto() {
@@ -340,10 +370,10 @@ const A = {
   apri() { L.aperta = attuale(); disegna(); },
   indietro() { L.pos = Math.max(0, L.pos - 1); disegna(); },
   rispondi(e) { const k = e.dataset.k, b = L[k], v = { o: b.o }; if (b.v) v.v = true; if (b.n.trim()) v.n = b.n.trim();
-    if (k[0] !== 't') return azione(() => gioco('game_answer', { p_card: k, p_value: v }));
+    if (k[0] !== 't') return azione(async () => { await gioco('game_answer', { p_card: k, p_value: v }); if (S) suona(S.done[k]?.length === 2 ? 'scoperte' : 'tocca'); });
     // cartina tornasole: la carta dopo appare subito, le risposte partono in fila
     const p = L.pos, mie = L; L.pos = p + 1; disegna();
-    coda = coda.then(async () => { for (let i = 0; ; i++) try { return await gioco('game_answer', { p_card: k, p_value: v }); } catch { if (i === 2) { if (L === mie && S) { L.pos = Math.min(L.pos, p); disegna(); } return avviso('Connessione assente. Tocca di nuovo Avanti.'); } await new Promise(r => setTimeout(r, 1000)); } }); },
+    coda = coda.then(async () => { for (let i = 0; ; i++) try { await gioco('game_answer', { p_card: k, p_value: v }); if (k === 't6' && S) suona(S.step ? 'scoperte' : 'tocca'); return; } catch { if (i === 2) { if (L === mie && S) { L.pos = Math.min(L.pos, p); disegna(); } return avviso('Connessione assente. Tocca di nuovo Avanti.'); } await new Promise(r => setTimeout(r, 1000)); } }); },
   avanti() { const da = S.step; azione(() => gioco('game_next', { p_from: da })); },
   offre(e) { L.offre = +e.dataset.i; document.querySelectorAll('[data-a=offre]').forEach(x => x.setAttribute('aria-pressed', x === e)); },
   proponi() { const k = attuale();
@@ -351,7 +381,7 @@ const A = {
     const t = (L['x' + k] || '').trim(); if (!t) return avviso('Scrivete l’accordo in una frase.'); proponi('ok', t); },
   no() { proponi('no', ''); },
   cambia() { L.cambia = attuale(); disegna(); },
-  conferma() { const k = attuale(), d = S.deals[k]; azione(() => gioco('game_confirm', { p_card: k, p_kind: d.kind, p_body: d.body })); },
+  conferma() { const k = attuale(), d = S.deals[k]; azione(async () => { await gioco('game_confirm', { p_card: k, p_kind: d.kind, p_body: d.body }); suona('conferma'); }); },
   sicuro() { L.sicuro = true; firma = ''; disegna(); },
   cancella() { azione(async () => { await rpc('game_delete', { p_code: codice, p_token: token }); mem.del('s.' + codice); mem.del('ultima'); A.casa(); avviso('Stanza cancellata.'); }); },
 };
