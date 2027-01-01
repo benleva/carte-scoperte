@@ -1,7 +1,7 @@
-import { API, KEY, GIRO } from './config.js?v=9';
-import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=9';
-import { premio, immagine } from './premi.js?v=9';
-import { disegno, viso } from './disegni.js?v=9';
+import { API, KEY, GIRO } from './config.js?v=10';
+import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=10';
+import { premio, immagine } from './premi.js?v=10';
+import { disegno, viso } from './disegni.js?v=10';
 
 const $app = document.getElementById('app'), $avv = document.getElementById('avviso');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -128,6 +128,7 @@ const ferma = (tit, t) => metti('ferma', `<section class="carta"><h1>${tit}</h1>
 
 async function apri() {
   guidaAperta = false;
+  if (location.search) { const q = new URLSearchParams(location.search).get('stanza') || ''; history.replaceState(null, '', location.pathname + (location.hash || (/^[a-z0-9]{12}$/.test(q) ? '#' + q : ''))); }
   // arrivo dal vecchio indirizzo ubipin.it/gioco: porta con se' le partite aperte su questo telefono
   if (location.hash.startsWith('#sposta~')) {
     const [, dati, stanza] = location.hash.split('~');
@@ -153,8 +154,8 @@ async function apri() {
     const d = await rpc('game_peek', { p_code: c });
     if (c !== codice || token) return;
     if (d.error) return ferma('La stanza è chiusa', 'È stata cancellata oppure sono passati 7 giorni. Potete crearne una nuova.');
-    if (d.full) return ferma('Siete già in due', 'In questa stanza ci sono già due persone. Se una sei tu, apri il link con lo stesso telefono e lo stesso browser che hai usato prima.');
-    metti('invito', modulo(`${esc(d.host)} ti invita a giocare`, `${PERCORSI[d.kind].invito} Le risposte si scoprono insieme, e a ogni carta puoi scegliere di parlarne a voce.${d.kind === 'nuovi' ? '' : `<br><br>${AIUTO}`}`, 'Entra'), '#8CCBFF', '#22131F');
+    if (d.full) return ferma('Questo link è già usato', 'Ogni link vale per una sola persona, e in questa stanza siete già in due. Chiedi un link nuovo a chi ti ha invitato.<br><br>Se stavi già giocando tu, riapri il link con lo stesso telefono e lo stesso browser di prima.');
+    metti('invito', modulo(`${esc(d.host)} ti invita a giocare`, `<strong>Stanza ${segno()}.</strong> ${PERCORSI[d.kind].invito} Le risposte si scoprono insieme, e a ogni carta puoi scegliere di parlarne a voce.${d.kind === 'nuovi' ? '' : `<br><br>${AIUTO}`}`, 'Entra'), '#8CCBFF', '#22131F');
   } catch { ferma('Connessione assente', 'Controlla la rete e riapri il link.'); }
 }
 async function entra() {
@@ -192,7 +193,7 @@ async function partite() {
   for (const [c, s] of r) if (s?.error === 'gone') mem.del('s.' + c);
   const vive = r.filter(([, s]) => !s?.error).map(([c, s]) => [c, s, s ? turno(s) : [4, 'Connessione assente']]).sort((a, b) => a[2][0] - b[2][0]);
   const html = vive.map(([c, s, t]) => { const k = s?.deck[s.step], q = !s || k === 'fine' ? '' : ', carta ' + numero(k === 't' ? TORNASOLE.find(x => !s.done[x]?.includes(s.me)) || 't6' : CARTE[k] ? k : 't6', s);
-    return `<button class="r partita${t[0] ? '' : ' mia'}" data-a="va" data-c="${c}">${viso(s ? 3 - s.me : 2, s?.players[3 - s.me] ? 'ok' : 'boh')}<b>${s?.players[3 - s.me] ? esc(s.players[3 - s.me].nick) : 'In attesa'}</b><i><strong>${t[1]}</strong><br>${s ? PERCORSI[s.kind].nome : ''}${q}</i></button>`; }).join('');
+    return `<button class="r partita${t[0] ? '' : ' mia'}" data-a="va" data-c="${c}">${viso(s ? 3 - s.me : 2, s?.players[3 - s.me] ? 'ok' : 'boh')}<b>${s?.players[3 - s.me] ? esc(s.players[3 - s.me].nick) : 'Stanza ' + segno(c)}</b><i><strong>${t[1]}</strong><br>${s ? PERCORSI[s.kind].nome : ''}${q}</i></button>`; }).join('');
   elenco(html || '<p>Nessuna partita aperta.</p>');
 }
 setInterval(() => { if (vista === 'partite' && !document.hidden) partite(); }, 6000);
@@ -215,11 +216,14 @@ function disegna() {
   carta(k);
 }
 const numero = (k, s = S) => { const t = s.deck.flatMap(x => x === 't' ? TORNASOLE : CARTE[x] ? [x] : []); return `${t.indexOf(k) + 1} di ${t.length}`; };
-const linkStanza = () => location.origin + location.pathname + '#' + codice;
+// Il codice sta dopo «?» e non dopo «#»: alcune chat tagliano la parte dopo «#» e allora tutti i link sembrerebbero uguali.
+const linkStanza = () => location.origin + location.pathname + '?stanza=' + codice;
+const segno = (c = codice) => c.slice(-4).toUpperCase(); // nome breve della stanza, lo vedono tutti e due
 
 function stanza() {
   metti('stanza', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">Ora manda il link</h1>${disegno('home')}
-    <div class="sopra giu"><p><strong>Si gioca in due:</strong> l’altra persona deve aprire il link dal suo telefono e toccare «Entra». Intanto tu puoi già rispondere.</p>
+    <div class="sopra giu"><p><strong>Stanza ${segno()}.</strong> Questo link vale per una sola persona: lo apre dal suo telefono e tocca «Entra». Per giocare con qualcun altro crea una nuova partita, con un altro link.</p>
+    <p class="indir">${esc(location.host + location.pathname)}?stanza=${codice.slice(0, -4)}<b>${codice.slice(-4)}</b></p>
     <button class="b" data-a="manda">Manda il link</button><div class="due-b"><button class="b due" data-a="copia">Copia il link</button><button class="b due" style="flex:1" data-a="via">Inizia a rispondere</button></div>${avvisamiB() || (inApp ? '' : '<button class="link" data-a="guida">Metti il gioco sulla schermata Home</button>')}</div></section>`, '#8CCBFF', '#22131F');
 }
 // quando manca ancora il secondo giocatore, ogni schermata d'attesa offre di nuovo il link
@@ -357,13 +361,13 @@ const A = {
     if (navigator.canShare?.({ files: [foto] })) try { return await navigator.share({ files: [foto] }); } catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(foto); a.download = foto.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); avviso('Immagine scaricata.');
   },
-  manda() { return condividi('Giochiamo a Carte scoperte? Apri il link dal tuo telefono e tocca «Entra».'); },
+  manda() { return condividi(`Giochiamo a Carte scoperte? Questo link è solo per te (stanza ${segno()}): aprilo dal tuo telefono e tocca «Entra».`); },
   avvisa(e) { return condividi(AVVISI[e.dataset.k]); },
   copia, guida, incolla,
   via() { L.via = true; disegna(); },
   chiudiguida() { guidaAperta = false; history.replaceState(null, '', location.pathname + (codice ? '#' + codice : '')); firma = ''; S || chiusa ? disegna() : home(); },
   async installa() { const i = installa; installa = null; await i?.prompt(); guida(); },
-  vailink() { const h = (document.getElementById('link').value.split('#')[1] || '').trim(); if (!/^[a-z0-9]{12}(~[a-f0-9]{64})?$/.test(h)) return avviso('Questo link non sembra del gioco. Copialo di nuovo dalla chat.'); location.hash = h; },
+  vailink() { const h = /(?:[?&]stanza=|#)([a-z0-9]{12}(?:~[a-f0-9]{64})?)(?![a-z0-9~])/.exec(document.getElementById('link').value)?.[1]; if (!h) return avviso('Questo link non sembra del gioco. Copialo di nuovo dalla chat.'); location.hash = h; },
   op(e) { const k = attuale(), b = L[k], i = +e.dataset.i, m = CARTE[k].max; b.v = false;
     if (b.o.includes(i)) b.o = b.o.filter(x => x !== i); else if (m === 1) b.o = [i]; else if (b.o.length < m) b.o.push(i); else avviso(`Puoi sceglierne fino a ${m}.`); segna(k); },
   voce() { const k = attuale(); L[k].v = !L[k].v; if (L[k].v) L[k].o = []; segna(k); },
@@ -389,4 +393,12 @@ $app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if
 $app.addEventListener('input', e => { const t = e.target, k = S && attuale(); if (t.id === 'nick') L.nick = t.value; if (t.id === 'adulto') L.adulto = t.checked; if (t.id === 'nota') L[k].n = t.value; if (t.id === 'testo') L['x' + k] = t.value; if (t.id === 'dove') L.dove = t.value; if (t.id === 'quando') L.quando = t.value; });
 $app.addEventListener('submit', e => { e.preventDefault(); azione(entra); });
 addEventListener('hashchange', () => { if (location.hash.slice(1) !== codice || !S) apri(); }); addEventListener('popstate', () => { if (location.hash.slice(1) !== codice) apri(); });
-apri();
+// Senza https il telefono non permette di condividere ne' di copiare, e avvisa che il sito non e' sicuro: si passa subito a un indirizzo protetto, con le partite aperte.
+async function proteggi() {
+  const q = new URLSearchParams(location.search).get('stanza') || '', [h, t] = location.hash.slice(1).split('~'), st = [h, q].find(x => /^[a-z0-9]{12}$/.test(x)) || '';
+  const k = stanze().map(c => [c, mem.get('s.' + c)]); if (st && t) k.unshift([st, t]);
+  const ch = k.filter(x => /^[a-f0-9]{64}$/.test(x[1])).slice(0, 30).map(x => x.join('-')).join('.');
+  const pronto = await fetch('https://cartescoperte.online/config.js', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout?.(6000) }).then(() => 1, () => 0);
+  location.replace((pronto ? 'https://cartescoperte.online/' : 'https://ubipin.it/gioco/') + (ch ? `#sposta~${ch}~${st}` : st ? '#' + st : ''));
+}
+if (location.protocol === 'http:' && location.hostname.endsWith('cartescoperte.online')) proteggi(); else apri();
