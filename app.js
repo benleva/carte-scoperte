@@ -1,6 +1,7 @@
-import { API, KEY, GIRO } from './config.js?v=7';
-import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=7';
-import { disegno, viso } from './disegni.js?v=7';
+import { API, KEY, GIRO } from './config.js?v=8';
+import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=8';
+import { premio, immagine } from './premi.js?v=8';
+import { disegno, viso } from './disegni.js?v=8';
 
 const $app = document.getElementById('app'), $avv = document.getElementById('avviso');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -179,7 +180,7 @@ function disegna() {
   if (guidaAperta) return;
   if (chiusa) return ferma('La stanza è chiusa', 'È stata cancellata oppure sono passati 7 giorni. Le risposte non ci sono più.');
   const { now, expires_at, players, ...resto } = S;
-  const f = JSON.stringify([resto, Object.keys(players), L.pos, L.aperta, L.cambia, L.via, L.entrato && !L.via && S.players[1].online]);
+  const f = JSON.stringify([resto, Object.keys(players), L.pos, L.aperta, L.cambia, L.via, L.entrato && !L.via && S.players[1].online, L.riassunto]);
   if (f === firma) return tic();
   firma = f;
   const k = S.deck[S.step];
@@ -270,7 +271,17 @@ function accordo(k) {
   return `${sopra}${campi}<button class="b" data-a="proponi">Proponi l’accordo</button><button class="link" data-a="no">${no}</button>`;
 }
 
+// il premio: una carta intera, uguale per entrambi, con una domanda per continuare la chat
+let foto = null, fotoDi = '';
+function finale() {
+  const x = premio(S, codice);
+  if (fotoDi !== x.k) { fotoDi = x.k; foto = null; immagine(x, disegno(x.k)).then(b => { if (fotoDi === x.k) foto = new File([b], `carte-scoperte-${x.k}.png`, { type: 'image/png' }); }).catch(() => {}); }
+  metti('premio', `<section class="carta premio">${testa()}${disegno(x.k)}<div class="sopra"><p class="tema">Il vostro premio</p><h1>${x.nome}</h1><div class="giu"><p>${x.testo}</p>
+    <div class="patto"><strong>Una domanda per stasera</strong><q>${x.domanda}</q><button class="b" data-a="domanda">Manda in chat</button></div>
+    <div class="due-b"><button class="b due" data-a="foto">Condividi il premio</button><button class="b due" style="flex:1" data-a="riassunto">Accordi</button></div></div></div></section>`, x.bg, x.ink);
+}
 function fine() {
+  if (!L.riassunto) return finale();
   const P = PERCORSI[S.kind || 'nuovi'];
   const rossi = S.deck[0] !== 't' ? 0 : calcola().filter(x => x.col === 'rosso').length, m = S.deals[S.deck.at(-2)], si = m?.kind === 'ok';
   const fatti = Object.entries(S.deals).filter(([, d]) => d.ok && d.kind === 'ok'), tot = S.deck.filter(k => /^[sm][a-z]?\d/.test(k)).length;
@@ -278,11 +289,11 @@ function fine() {
     : rossi === 0 ? 'Nessun punto rosso nella vostra cartina tornasole. Il resto ditevelo di persona.'
     : rossi === 1 ? 'C’è un punto da chiarire nella vostra cartina tornasole. Parlatene prima di vedervi.'
     : `Ci sono ${rossi} punti da chiarire nella vostra cartina tornasole. Parlatene prima di vedervi.`;
-  metti('fine', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">${si ? P.si || 'Ci vediamo!' : P.no || 'Strade diverse, va bene così'}</h1>${disegno(S.kind === 'ex' ? 'me1' : 'fine')}
-    <div class="sopra giu">${si ? `<div class="patto"><strong>${P.patto || 'Il vostro appuntamento'}</strong><q>${esc(m.body)}</q></div>` : ''}<p>${tipo}</p><p><strong>${fatti.length === 1 ? 'Avete trovato 1 accordo' : `Avete trovato ${fatti.length} accordi`} su ${tot}.</strong></p>
+  metti('fine', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">${si ? P.si || 'Ci vediamo!' : P.no || 'Strade diverse, va bene così'}</h1>
+    <div class="spazio"></div><div class="giu">${si ? `<div class="patto"><strong>${P.patto || 'Il vostro appuntamento'}</strong><q>${esc(m.body)}</q></div>` : ''}<p>${tipo}</p><p><strong>${fatti.length === 1 ? 'Avete trovato 1 accordo' : `Avete trovato ${fatti.length} accordi`} su ${tot}.</strong></p>
     ${fatti.filter(([k]) => k[0] !== 'm').map(([k, d]) => `<p>${CARTE[k].tema}: ${esc(d.body)}</p>`).join('')}
     ${P.testo ? `<p class="nota">${AIUTO.replace('non giocare: ', '')}</p>` : ''}${si && !P.testo ? '<p class="nota">Per il primo incontro scegliete un posto pubblico, dite a una persona di fiducia dove andate e andateci con i vostri mezzi.</p>' : ''}
-    <button class="b" data-a="casa">Chiudi</button><button class="link" data-a="${L.sicuro ? 'cancella' : 'sicuro'}">${L.sicuro ? 'Tocca ancora: si cancella per entrambi' : 'Cancella la stanza e le risposte'}</button></div></section>`, S.kind === 'ex' ? CARTE.me1.bg : '#FF9DBB', '#22131F');
+    <button class="b" data-a="alpremio">Torna al premio</button><button class="link" data-a="${L.sicuro ? 'cancella' : 'sicuro'}">${L.sicuro ? 'Tocca ancora: si cancella per entrambi' : 'Cancella la stanza e le risposte'}</button></div></section>`, '#FFE3EC', '#22131F');
 }
 
 // conto alla rovescia uguale sui due telefoni + presenza dell'altro
@@ -297,9 +308,9 @@ setInterval(tic, 500);
 // ---------- tocchi ----------
 const segna = k => { document.querySelectorAll('.op[data-a=op]').forEach(e => e.setAttribute('aria-pressed', L[k].o.includes(+e.dataset.i))); document.querySelector('.op.voce').setAttribute('aria-pressed', L[k].v); document.getElementById('invia').disabled = !pronta(k); };
 const attuale = () => S.deck[S.step] === 't' ? TORNASOLE[L.pos] : S.deck[S.step];
-async function condividi(text) {
-  if (navigator.share) try { return await navigator.share({ text, url: linkStanza() }); } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(`${text} ${linkStanza()}`); avviso('Messaggio copiato. Incollalo in chat.'); } catch { copia(); }
+async function condividi(text, solo) {
+  if (navigator.share) try { return await navigator.share(solo ? { text } : { text, url: linkStanza() }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(solo ? text : `${text} ${linkStanza()}`); avviso('Messaggio copiato. Incollalo in chat.'); } catch { copia(); }
 }
 async function copia() { try { await navigator.clipboard.writeText(linkStanza()); avviso('Link copiato. Incollalo in chat.'); } catch { prompt('Copia questo link:', linkStanza()); } }
 const proponi = (kind, body) => { const k = attuale(); return azione(async () => { await gioco('game_deal', { p_card: k, p_kind: kind, p_body: body }); L.cambia = null; firma = ''; if (S) disegna(); }); };
@@ -309,6 +320,13 @@ const A = {
   riprendi() { location.hash = stanze()[0]; },
   partite, va(e) { location.hash = e.dataset.c; },
   casa() { history.pushState(null, '', location.pathname); apri(); },
+  riassunto() { L.riassunto = true; disegna(); }, alpremio() { L.riassunto = L.sicuro = false; disegna(); },
+  domanda() { return condividi(`Domanda per stasera: ${premio(S, codice).domanda}`, true); },
+  async foto() {
+    if (!foto) return avviso('Un momento, sto preparando l’immagine.');
+    if (navigator.canShare?.({ files: [foto] })) try { return await navigator.share({ files: [foto] }); } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(foto); a.download = foto.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); avviso('Immagine scaricata.');
+  },
   manda() { return condividi('Giochiamo a Carte scoperte? Apri il link dal tuo telefono e tocca «Entra».'); },
   avvisa(e) { return condividi(AVVISI[e.dataset.k]); },
   copia, guida, incolla,

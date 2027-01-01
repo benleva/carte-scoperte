@@ -94,3 +94,5 @@ label.chk { display: flex; gap: 1.2rem; align-items: center; font-size: 1.55rem;
 .partita { border: 0; width: 100%; text-align: left; animation: none; grid-template-columns: 4.4rem 1fr; }
 .partita .viso { width: 4.4rem; height: 4.4rem; }
 .partita.mia { box-shadow: inset 0 0 0 3px #22131F; }
+.premio .scena { animation: premio .9s cubic-bezier(.2, 1.3, .4, 1) .15s backwards; transform-origin: 50% 80%; }
+@keyframes premio { from { transform: scale(.2) rotate(-14deg); opacity: 0; } }
