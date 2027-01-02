@@ -1,7 +1,7 @@
-import { API, KEY, GIRO } from './config.js?v=12';
-import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=12';
-import { premio, immagine } from './premi.js?v=12';
-import { disegno, viso } from './disegni.js?v=12';
+import { API, KEY, GIRO } from './config.js?v=13';
+import { CARTE, GIOCHI, PERCORSI, TORNASOLE, VOCE, base, esito, prepara, restano, tratto } from './carte.js?v=13';
+import { premio, immagine } from './premi.js?v=13';
+import { disegno, viso } from './disegni.js?v=13';
 
 const $app = document.getElementById('app'), $avv = document.getElementById('avviso');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,7 +33,7 @@ async function gioco(nome, arg = {}) {
   if (d.error === 'gone') { chiusa = true; mem.del('s.' + codice); if (mem.get('ultima') === codice) mem.del('ultima'); S = null; disegna(); return; }
   if (d.error) { avviso('Qualcosa non va. Riprova.'); return; }
   if (S && !S.players[2] && d.players[2]) avviso(`${d.players[2].nick} è qui: si gioca!`);
-  scarto = new Date(d.now) - Date.now(); S = d;
+  scarto = new Date(d.now) - Date.now(); S = prepara(d);
   if (errori) { errori = 0; avviso(''); }
   disegna();
 }
@@ -51,7 +51,7 @@ document.addEventListener('visibilitychange', aggiorna);
 const altro = () => 3 - S.me;
 const nome = s => S.players[s]?.nick || 'l’altra persona';
 const colora = (bg, ink) => { document.body.style.setProperty('--bg', bg); document.body.style.setProperty('--ink', ink); document.querySelector('meta[name=theme-color]').content = bg; };
-const testa = n => `<div class="su">${[1, 2].map(s => S.players[s] ? `<div class="gioc" data-s="${s}">${viso(s)}<span>${s === S.me ? 'Tu' : esc(nome(s))}</span></div>` : s === 2 ? `<div class="gioc via">${viso(2, 'boh')}<span>Non è ancora qui</span></div>` : '').join('')}<div class="conta">${n || ''}</div><button class="esci" data-a="casa" aria-label="Esci dal gioco">Esci</button></div>`;
+const testa = n => `<div class="su">${[1, 2].map(s => S.players[s] ? `<div class="gioc" data-s="${s}">${viso(s)}<span>${s === S.me ? 'Tu' : esc(nome(s))}</span></div>` : s === 2 ? `<div class="gioc via">${viso(2, 'boh')}<span>Non è ancora qui</span></div>` : '').join('')}<div class="conta">${n || ''}</div><button class="esci" data-a="esci" aria-label="Esci dal gioco">Esci</button></div>`;
 const attesa = t => `<div class="attesa">${viso(altro(), 'boh')}<span>${t}</span></div>`;
 
 function metti(v, html, bg, ink) {
@@ -144,7 +144,7 @@ const modulo = (tit, sotto, bott) => `<section class="carta"><h1>${tit}</h1><div
   <form class="giu" data-f="entra"><div><label class="et" for="nick">Il tuo soprannome</label><input class="campo" id="nick" maxlength="16" autocomplete="off" placeholder="Non serve il nome vero" value="${esc(L.nick)}"></div>
   <label class="chk"><input type="checkbox" id="adulto" ${L.adulto ? 'checked' : ''}>Ho almeno 18 anni</label>
   <button class="b">${bott}</button>
-  <p class="nota">Le risposte sono dichiarate da chi gioca e nessuno le verifica. Le vedete solo voi due. La stanza si cancella da sola dopo 7 giorni, oppure quando volete voi.</p>${PIEDE}</form></section>`;
+  <p class="nota">Le risposte sono dichiarate da chi gioca e nessuno le verifica. Le vedete solo voi due. La stanza si cancella da sola 7 giorni dopo l’ultima partita, oppure quando volete voi.</p>${PIEDE}</form></section>`;
 const AIUTO = 'Se hai paura dell’altra persona non giocare: chiama il 1522, gratuito, 24 ore su 24.';
 const scelta = () => metti('scelta', `<section class="carta"><h1>Voi due…</h1>${disegno('si2')}<div class="sopra giu"><p>Le carte cambiano in base alla vostra storia.</p>${Object.entries(PERCORSI).map(([k, x]) => `<button class="b" data-a="percorso" data-k="${k}">${x.nome}</button>`).join('')}<button class="link" data-a="casa">Torna all’inizio</button></div></section>`, '#FFA8C5', '#22131F');
 const nuova = () => metti('nuova', modulo('Come ti chiami qui?', PERCORSI[L.percorso].invito + ' Poi ricevi un link da mandare all’altra persona.' + (L.percorso === 'nuovi' ? '' : `<br><br>${AIUTO}`), 'Crea la stanza'), '#8CCBFF', '#22131F');
@@ -200,7 +200,7 @@ async function entra() {
 function stanze() { try { return Object.keys(localStorage).filter(k => /^gioco\.s\.[a-z0-9]{12}$/.test(k)).map(k => k.slice(8)); } catch { return []; } }
 function turno(s) { // [ordine, testo]
   const k = s.deck[s.step], io = s.me, lui = s.players[3 - io], n = lui ? esc(lui.nick) : 'l’altra persona', d = s.deals[k];
-  if (k === 'fine') return [3, 'Partita finita'];
+  if (k === 'fine') return s.again?.n ? s.again.by === io ? [2, `Aspetti la risposta di ${n}`] : [0, `${n} ti propone un’altra partita`] : [3, 'Partita finita'];
   const fatto = k === 't' ? TORNASOLE.every(c => s.done[c]?.includes(io)) : k === 'esito' || s.done[k]?.includes(io);
   if (!fatto) return [0, 'Tocca a te'];
   if (!lui) return [1, 'Deve ancora aprire il tuo link'];
@@ -212,7 +212,7 @@ const elenco = righe => metti('partite', `<section class="carta"><h1>Le mie part
   <div class="giu"><button class="b" data-a="nuova">Nuova partita</button><button class="link" data-a="casa">Torna all’inizio</button>${PIEDE}</div></section>`, '#9BE3B4', '#22131F');
 async function partite() {
   if (vista !== 'partite') elenco('<p>Un momento…</p>');
-  const r = await Promise.all(stanze().map(async c => { try { return [c, await rpc('game_state', { p_code: c, p_token: mem.get('s.' + c) })]; } catch { return [c, null]; } }));
+  const r = await Promise.all(stanze().map(async c => { try { const s = await rpc('game_state', { p_code: c, p_token: mem.get('s.' + c) }); return [c, s.deck ? prepara(s) : s]; } catch { return [c, null]; } }));
   if (vista !== 'partite') return;
   for (const [c, s] of r) if (s?.error === 'gone') mem.del('s.' + c);
   const vive = r.filter(([, s]) => !s?.error).map(([c, s]) => [c, s, s ? turno(s) : [4, 'Connessione assente']]).sort((a, b) => a[2][0] - b[2][0]);
@@ -227,11 +227,13 @@ function disegna() {
   if (guidaAperta) return;
   if (chiusa) return ferma('La stanza è chiusa', 'È stata cancellata oppure sono passati 7 giorni. Le risposte non ci sono più.');
   const { now, expires_at, players, ...resto } = S;
-  const f = JSON.stringify([resto, Object.keys(players), L.pos, L.aperta, L.cambia, L.via, L.entrato && !L.via && S.players[1].online, L.riassunto]);
+  const f = JSON.stringify([resto, Object.keys(players), L.pos, L.aperta, L.cambia, L.via, L.entrato && !L.via && S.players[1].online, L.riassunto, L.ancora, L.esce]);
   if (f === firma) return tic();
   firma = f;
   rinnova();
   const k = S.deck[S.step];
+  if (k === 'fine') L.esce = false; else L.ancora = L.riassunto = false;
+  if (L.esce) return esce();
   if (L.entrato && !L.via && !S.players[1].online) return entrato();
   if (!S.players[2] && !L.via && !Object.keys(S.done).length) return stanza();
   if (k === 't') return tornasole();
@@ -239,7 +241,7 @@ function disegna() {
   if (k === 'fine') return fine();
   carta(k);
 }
-const numero = (k, s = S) => { const t = s.deck.flatMap(x => x === 't' ? TORNASOLE : CARTE[x] ? [x] : []); return `${t.indexOf(k) + 1} di ${t.length}`; };
+const numero = (k, s = S) => { const t = tratto(s).flatMap(x => x === 't' ? TORNASOLE : CARTE[x] ? [x] : []); return `${t.indexOf(k) + 1} di ${t.length}`; };
 // Il codice sta dopo «?» e non dopo «#»: alcune chat tagliano la parte dopo «#» e allora tutti i link sembrerebbero uguali.
 const linkStanza = () => location.origin + location.pathname + '?stanza=' + codice;
 const segno = (c = codice) => c.slice(-4).toUpperCase(); // nome breve della stanza, lo vedono tutti e due
@@ -253,7 +255,7 @@ function stanza() {
 // quando manca ancora il secondo giocatore, ogni schermata d'attesa offre di nuovo il link
 const rimanda = () => (S.players[2] ? avvisaB('tocca') : '<button class="b" data-a="manda">Manda di nuovo il link</button>') + avvisamiB();
 // avviso nella chat dei due: il gioco prepara il messaggio, lo manda chi gioca
-const AVVISI = { tocca: 'Ho risposto, ora tocca a te!', entrato: 'Sono nella stanza, si gioca!', accordo: 'Ti ho fatto una proposta: guarda se ti va bene.' };
+const AVVISI = { tocca: 'Ho risposto, ora tocca a te!', entrato: 'Sono nella stanza, si gioca!', accordo: 'Ti ho fatto una proposta: guarda se ti va bene.', ancora: 'Ti va un’altra partita a Carte scoperte? Decidi tu: la trovi nella nostra stanza.' };
 const avvisaB = k => `<button class="b due" data-a="avvisa" data-k="${k}">Avvisa ${esc(nome(altro()))} in chat</button>`;
 const entrato = () => metti('entrato', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">Sei nella stanza</h1>${disegno('home')}<div class="sopra giu"><p>${esc(nome(altro()))} adesso non è sul gioco. Manda un messaggio nella vostra chat, e intanto inizia a rispondere.</p>
     <button class="b" data-a="via">Inizia a rispondere</button>${avvisaB('entrato')}</div></section>`, '#8CCBFF', '#22131F');
@@ -329,21 +331,41 @@ function finale() {
   if (fotoDi !== x.k) { fotoDi = x.k; foto = null; immagine(x, disegno(x.k)).then(b => { if (fotoDi === x.k) foto = new File([b], `carte-scoperte-${x.k}.png`, { type: 'image/png' }); }).catch(() => {}); }
   metti('premio', `<section class="carta premio">${testa()}${disegno(x.k)}<div class="sopra"><p class="tema">Il vostro premio</p><h1>${x.nome}</h1><div class="giu"><p>${x.testo}</p>
     <div class="patto"><strong>Una domanda per stasera</strong><q>${x.domanda}</q><button class="b" data-a="domanda">Manda in chat</button></div>
-    <div class="due-b"><button class="b due" data-a="foto">Condividi il premio</button><button class="b due" style="flex:1" data-a="riassunto">Accordi</button></div></div></div></section>`, x.bg, x.ink);
+    <div class="due-b"><button class="b due" data-a="foto">Condividi il premio</button><button class="b due" style="flex:1" data-a="riassunto">Accordi</button></div>${ancoraB()}</div></div></section>`, x.bg, x.ink);
 }
+// un'altra partita: uno propone, l'altro dice si' o no. Nessuno va avanti per forza.
+function ancoraB() {
+  const p = S.again || {}, lui = esc(nome(altro()));
+  if (p.n && p.by === S.me) return `${attesa(`Hai proposto «${GIOCHI[p.n].nome}». Si gioca solo se ${lui} dice di sì.`)}${avvisaB('ancora')}<button class="link" data-a="ritira">Ritira la proposta</button>`;
+  if (p.n) return `<button class="b" data-a="ancora">${lui} propone un’altra partita</button>`;
+  return `${p.no === altro() ? `<p class="nota">${lui} per ora si ferma qui. Potete riprovare un’altra volta.</p>` : p.stop === altro() ? `<p class="nota">${lui} ha preferito fermarsi prima della fine.</p>` : ''}<button class="b" data-a="ancora">Giochiamo ancora?</button>`;
+}
+function ancora() {
+  const p = S.again || {}, lui = esc(nome(altro()));
+  if (p.n && p.by === S.me) { L.ancora = false; return finale(); }
+  if (p.n) return metti('proposta', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">${lui} vuole giocare ancora</h1>${disegno('home')}<div class="sopra giu"><div class="patto"><strong>${GIOCHI[p.n].nome}, 6 carte</strong><q>${GIOCHI[p.n].sotto}</q></div><p>Decidi tu. Si gioca solo se vi va a tutti e due, e potete fermarvi quando volete.</p>
+    <button class="b" data-a="accetta">Sì, giochiamo</button><button class="b due" data-a="rifiuta">Per ora no</button><button class="link" data-a="chiudiancora">Torna al premio</button></div></section>`, '#FFC42E', '#22131F');
+  metti('ancora', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">Un’altra partita?</h1>${disegno('home')}<div class="sopra giu"><p>Scegli quale proporre a ${lui}. Si gioca solo se vi va a tutti e due, nella stessa stanza, e potete fermarvi quando volete.</p>
+    ${restano(S).map(n => `<button class="r gioco" data-a="proponigioco" data-n="${n}"><b>${GIOCHI[n].nome}</b><i>${GIOCHI[n].sotto}</i></button>`).join('')}<button class="link" data-a="chiudiancora">No, per ora basta così</button></div></section>`, '#FFC42E', '#22131F');
+}
+const esce = () => metti('esce', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">Vuoi fermarti?</h1><div class="giu"><p>Va bene in qualsiasi momento, senza spiegazioni.</p></div><div class="spazio"></div><div class="giu">
+    <button class="b" data-a="casa">Continuo più tardi</button><p class="nota">La partita resta com’è: la ritrovi nella pagina iniziale o riaprendo il link.</p>
+    <button class="b due" data-a="ferma">Chiudo qui la partita</button><p class="nota">Finisce per tutti e due. Le risposte non ancora scoperte restano segrete.</p><button class="link" data-a="resto">Torno a giocare</button></div></section>`, '#FFE3EC', '#22131F');
 function fine() {
+  if (L.ancora) return ancora();
   if (!L.riassunto) return finale();
-  const P = PERCORSI[S.kind || 'nuovi'];
-  const rossi = S.deck[0] !== 't' ? 0 : calcola().filter(x => x.col === 'rosso').length, m = S.deals[S.deck.at(-2)], si = m?.kind === 'ok';
-  const fatti = Object.entries(S.deals).filter(([, d]) => d.ok && d.kind === 'ok'), tot = S.deck.filter(k => /^[sm][a-z]?\d/.test(k)).length;
-  const tipo = P.testo ? P.testo : !si ? 'Non tutte le carte finiscono con un appuntamento. Salutatevi con gentilezza: avete giocato a carte scoperte.'
+  const mazzo = tratto(S), P = { ...PERCORSI[S.kind || 'nuovi'] }, G = GIOCHI[base(mazzo.at(-2)).at(-1)];
+  if (G) Object.assign(P, { testo: 'Un’altra partita insieme, a carte scoperte.' }, G);
+  const rossi = S.deck[0] !== 't' ? 0 : calcola().filter(x => x.col === 'rosso').length, m = S.deals[mazzo.at(-2)], si = m?.ok && m.kind === 'ok';
+  const fatti = Object.entries(S.deals).filter(([k, d]) => d.ok && d.kind === 'ok' && mazzo.includes(k)), tot = mazzo.filter(k => /^[sm][a-z]?\d/.test(k)).length;
+  const tipo = !m?.ok ? 'Vi siete fermati prima della fine, e va bene così.' : P.testo ? P.testo : !si ? 'Non tutte le carte finiscono con un appuntamento. Salutatevi con gentilezza: avete giocato a carte scoperte.'
     : rossi === 0 ? 'Nessun punto rosso nella vostra cartina tornasole. Il resto ditevelo di persona.'
     : rossi === 1 ? 'C’è un punto da chiarire nella vostra cartina tornasole. Parlatene prima di vedervi.'
     : `Ci sono ${rossi} punti da chiarire nella vostra cartina tornasole. Parlatene prima di vedervi.`;
   metti('fine', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">${si ? P.si || 'Ci vediamo!' : P.no || 'Strade diverse, va bene così'}</h1>
     <div class="spazio"></div><div class="giu">${si ? `<div class="patto"><strong>${P.patto || 'Il vostro appuntamento'}</strong><q>${esc(m.body)}</q></div>` : ''}<p>${tipo}</p><p><strong>${fatti.length === 1 ? 'Avete trovato 1 accordo' : `Avete trovato ${fatti.length} accordi`} su ${tot}.</strong></p>
     ${fatti.filter(([k]) => k[0] !== 'm').map(([k, d]) => `<p>${CARTE[k].tema}: ${esc(d.body)}</p>`).join('')}
-    ${P.testo ? `<p class="nota">${AIUTO.replace('non giocare: ', '')}</p>` : ''}${si && !P.testo ? '<p class="nota">Per il primo incontro scegliete un posto pubblico, dite a una persona di fiducia dove andate e andateci con i vostri mezzi.</p>' : ''}
+    ${P.testo && S.kind !== 'nuovi' ? `<p class="nota">${AIUTO.replace('non giocare: ', '')}</p>` : ''}${si && !P.testo ? '<p class="nota">Per il primo incontro scegliete un posto pubblico, dite a una persona di fiducia dove andate e andateci con i vostri mezzi.</p>' : ''}
     <button class="b" data-a="alpremio">Torna al premio</button><button class="link" data-a="${L.sicuro ? 'cancella' : 'sicuro'}">${L.sicuro ? 'Tocca ancora: si cancella per entrambi' : 'Cancella la stanza e le risposte'}</button></div></section>`, '#FFE3EC', '#22131F');
 }
 
@@ -378,6 +400,13 @@ const A = {
     try { await iscrivi(); avviso('Fatto: ti avviso quando tocca a te.'); } catch { avviso('Non riesco ad attivare gli avvisi su questo telefono.'); }
     if (S) disegna();
   },
+  ancora() { L.ancora = true; disegna(); }, chiudiancora() { L.ancora = false; disegna(); },
+  proponigioco(e) { const da = S.step; azione(async () => { await gioco('game_again', { p_from: da, p_game: +e.dataset.n }); if (S?.again?.by === S?.me) { L.ancora = false; suona('ancora'); } firma = ''; if (S) disegna(); }); },
+  accetta() { const da = S.step; azione(async () => { await gioco('game_reply', { p_from: da, p_game: S.again.n, p_yes: true }); suona('si'); }); },
+  rifiuta() { azione(async () => { await gioco('game_reply', { p_from: S.step, p_game: S.again.n, p_yes: false }); L.ancora = false; firma = ''; if (S) disegna(); }); },
+  ritira() { azione(() => gioco('game_reply', { p_from: S.step, p_game: S.again.n, p_yes: false })); },
+  ferma() { azione(() => gioco('game_stop', { p_from: S.step })); }, resto() { L.esce = false; disegna(); },
+  esci() { if (S?.players[2] && S.deck[S.step] !== 'fine') { L.esce = true; disegna(); } else A.casa(); },
   riassunto() { L.riassunto = true; disegna(); }, alpremio() { L.riassunto = L.sicuro = false; disegna(); },
   domanda() { return condividi(`Domanda per stasera: ${premio(S, codice).domanda}`, true); },
   async foto() {

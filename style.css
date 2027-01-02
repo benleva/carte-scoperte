@@ -103,3 +103,5 @@ label.chk { display: flex; gap: 1.2rem; align-items: center; font-size: 1.55rem;
 #nuova button { border: 0; min-height: 4.4rem; font-weight: 700; font-size: 1.5rem; border-radius: 1.2rem; }
 #nuova .ora { background: #FFC42E; color: #22131F; padding: 0 1.4rem; }
 #nuova .poi { background: none; color: inherit; width: 4rem; padding: 0; }
+.gioco { border: 0; width: 100%; text-align: left; animation: none; grid-template-columns: 1fr; } .gioco b { font-size: 2rem; }
+.gioco i { grid-column: 1; }

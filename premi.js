@@ -1,5 +1,5 @@
 // Carte premio: il finale della partita. Ogni partita ne riceve una sola, uguale per entrambi.
-import { esito } from './carte.js?v=12';
+import { esito, GIOCHI, base, giroOra, tratto } from './carte.js?v=13';
 export const PREMI = {
   sintonia: { nome: 'Cuori in sintonia', bg: '#FFC42E', ink: '#22131F', testo: 'Nessun punto rosso e un incontro fissato. Le due metà combaciano: il resto si scopre di persona.',
     stasera: ['Qual è la prima cosa che hai pensato di me?', 'Cosa ti piacerebbe fare dopo il primo caffè?', 'Cosa devo sapere di te prima di vederci?'] },
@@ -17,19 +17,28 @@ export const PREMI = {
     stasera: ['Cosa hai imparato da noi due?', 'Qual è la cosa per cui vorresti ringraziarmi?', 'Che consiglio ci daresti, se fossimo due amici tuoi?'] },
   frattura: { nome: 'Cuore con la frattura', bg: '#C3A6FF', ink: '#22131F', testo: 'Vi fermate qui. La crepa c’è, e va bene così.',
     stasera: ['C’è una cosa che volevi dirmi e non mi hai mai detto?', 'Qual è il ricordo che ti tieni?', 'Cosa ti auguri, da adesso in poi?'] },
+  // partite dopo la prima
+  ride: { nome: 'Cuore che ride', bg: '#FFA8C5', ink: '#22131F', testo: 'Avete giocato leggeri e avete lanciato una sfida. Di chi ci ha fatto ridere ci si ricorda.',
+    stasera: ['Cosa ti fa ridere anche nelle giornate no?', 'Quale figuraccia non mi hai ancora raccontato?', 'Chi dei due vince la sfida, secondo te?'] },
+  chiave: { nome: 'Cuore a carte scoperte', bg: '#0B6E7F', ink: '#FFF3DC', testo: 'Avete parlato di cose vere e vi siete fatti una promessa. Questo cuore si apre solo da dentro.',
+    stasera: ['Quale risposta ti è costata di più?', 'Cosa ti ha fatto sentire a tuo agio oggi?', 'Quale mia risposta vorresti capire meglio?'] },
+  pausa: { nome: 'Cuore in pausa', bg: '#8CCBFF', ink: '#22131F', testo: 'Vi siete fermati qui, senza un accordo finale. Anche riposare va bene.',
+    stasera: ['Quale carta rigiocheresti subito?', 'Cosa ti ha sorpreso di me?', 'Di cosa ti va di parlare, senza carte?'] },
 };
 // Quale premio: conta prima l'ultima carta (incontro, patto o finale), poi la cartina tornasole.
-export function premio(s, codice) {
-  const ultima = s.deck.at(-2), si = s.deals[ultima]?.kind === 'ok';
+export function premio(s, codice, g = giroOra(s)) {
+  const ultima = tratto(s, g).at(-2), si = s.deals[ultima]?.kind === 'ok', altra = GIOCHI[base(ultima).at(-1)];
   let k;
-  if (s.kind === 'insieme') k = si ? 'radici' : 'cantiere';
+  if (!s.deals[ultima]?.ok) k = 'pausa'; // si sono fermati prima
+  else if (altra) k = si ? altra.premio : 'pausa';
+  else if (s.kind === 'insieme') k = si ? 'radici' : 'cantiere';
   else if (s.kind === 'ex') k = si ? 'oro' : 'frattura';
   else {
     const e = esito(s.answers, ['', '']), n = c => e.filter(x => x.col === c).length;
     k = !si ? 'strade' : n('rosso') ? 'nodo' : n('giallo') > n('verde') ? 'colori' : 'sintonia';
   }
   const d = PREMI[k].stasera;
-  return { k, ...PREMI[k], domanda: d[parseInt(codice.slice(0, 6), 16) % d.length] };
+  return { k, ...PREMI[k], domanda: d[(parseInt(codice.slice(0, 6), 16) + g) % d.length] };
 }
 // Immagine 1080x1920 da condividere: solo disegno e nome del premio, mai nomi o risposte.
 export async function immagine(p, svg) {

@@ -8,6 +8,8 @@ const TESTI: Record<string, (n: string) => string> = {
   scoperte: (n) => `Tu e ${n} avete risposto: scoprite le carte.`,
   accordo: (n) => `${n} ti ha fatto una proposta.`,
   conferma: (n) => `${n} ha confermato.`,
+  ancora: (n) => `${n} ti propone un’altra partita. Decidi tu.`,
+  si: (n) => `${n} ha detto di sì: si gioca!`,
 };
 const HOST = /^https:\/\/([a-z0-9-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
 const rpc = async (nome: string, arg: unknown) => {
