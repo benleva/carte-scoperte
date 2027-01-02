@@ -97,3 +97,9 @@ label.chk { display: flex; gap: 1.2rem; align-items: center; font-size: 1.55rem;
 .premio .scena { animation: premio .9s cubic-bezier(.2, 1.3, .4, 1) .15s backwards; transform-origin: 50% 80%; }
 @keyframes premio { from { transform: scale(.2) rotate(-14deg); opacity: 0; } }
 .indir{font-size:.8rem;opacity:.85;overflow-wrap:anywhere}.indir b{background:var(--ink);color:var(--bg);padding:.05em .3em;border-radius:.3em}
+.giu .piede { font-size: 1.15rem; line-height: 1.3; text-align: center; font-weight: 500; }
+#nuova { position: fixed; z-index: 50; top: calc(.8rem + env(safe-area-inset-top)); left: max(1rem, var(--lato) - 1rem); right: max(1rem, var(--lato) - 1rem); display: flex; align-items: center; gap: .8rem; background: #22131F; color: #FFF3DC; border-radius: 1.6rem; padding: .7rem .5rem .7rem 1.5rem; font-size: 1.45rem; font-weight: 600; line-height: 1.2; }
+#nuova span { flex: 1; }
+#nuova button { border: 0; min-height: 4.4rem; font-weight: 700; font-size: 1.5rem; border-radius: 1.2rem; }
+#nuova .ora { background: #FFC42E; color: #22131F; padding: 0 1.4rem; }
+#nuova .poi { background: none; color: inherit; width: 4rem; padding: 0; }

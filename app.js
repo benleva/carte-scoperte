@@ -1,11 +1,13 @@
-import { API, KEY, GIRO } from './config.js?v=11';
-import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=11';
-import { premio, immagine } from './premi.js?v=11';
-import { disegno, viso } from './disegni.js?v=11';
+import { API, KEY, GIRO } from './config.js?v=12';
+import { CARTE, PERCORSI, TORNASOLE, VOCE, esito } from './carte.js?v=12';
+import { premio, immagine } from './premi.js?v=12';
+import { disegno, viso } from './disegni.js?v=12';
 
 const $app = document.getElementById('app'), $avv = document.getElementById('avviso');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mem = { get: k => { try { return JSON.parse(localStorage.getItem('gioco.' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('gioco.' + k, JSON.stringify(v)); } catch {} }, del: k => { try { localStorage.removeItem('gioco.' + k); } catch {} } };
+const VERSIONE = new URL(import.meta.url).searchParams.get('v') || ''; // lo stesso numero di ?v= in index.html
+const PIEDE = `<p class="piede">© 2027 Andrea Pernarcic. Tutti i diritti riservati. <b>v.${VERSIONE}</b></p>`;
 const ERR = { adult: 'Il gioco è solo per maggiorenni.', nick: 'Scrivi un soprannome, massimo 16 lettere.', busy: 'Troppe stanze aperte in questo momento. Riprova tra poco.', full: 'In questa stanza ci sono già due persone.', gone: 'Questa stanza non esiste più.' };
 
 let codice = '', token = '', S = null;      // stanza attuale e ultimo stato ricevuto
@@ -109,18 +111,40 @@ function rinnova() { // permesso gia' dato: vale anche per le stanze nuove
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { const c = e.data?.code; if (/^[a-z0-9]{12}$/.test(c) && c !== codice) location.hash = c; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && token && S) fetch(`${API}/rest/v1/rpc/game_away`, { method: 'POST', keepalive: true, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: codice, p_token: token }) }).catch(() => {}); });
 
+// ---------- aggiornamenti ----------
+// Come in Ubi: il telefono puo' tenere in memoria la versione vecchia. All'avvio, quando si torna sul gioco e ogni 10 minuti
+// si legge index.html senza memoria; se c'e' un numero piu' alto compare la barra «Aggiorna».
+let barra = 0;
+async function controlla() {
+  if (!VERSIONE || document.hidden) return;
+  try {
+    const v = +(/app\.js\?v=(\d+)/.exec(await (await fetch(`index.html?nocache=${Date.now()}`, { cache: 'no-store' })).text()) || [])[1];
+    if (!(v > +VERSIONE) || v <= barra) return;
+    barra = v; document.getElementById('nuova')?.remove();
+    document.body.insertAdjacentHTML('beforeend', `<div id="nuova" role="status"><span>È uscita una nuova versione</span><button class="ora">Aggiorna</button><button class="poi" aria-label="Più tardi">✕</button></div>`);
+    const b = document.getElementById('nuova');
+    b.querySelector('.poi').onclick = () => b.remove();
+    b.querySelector('.ora').onclick = async () => {
+      b.querySelector('.ora').textContent = 'Un momento…';
+      await fetch(location.pathname, { cache: 'reload', signal: AbortSignal.timeout?.(5000) }).catch(() => {});
+      location.replace(`${location.pathname}?v=${v}${codice ? '#' + codice : ''}`);
+    };
+  } catch { /* senza rete: si riprova dopo */ }
+}
+document.addEventListener('visibilitychange', controlla); setInterval(controlla, 600000); setTimeout(controlla, 1500);
+
 // ---------- ingresso ----------
 function home() {
   const n = stanze().length;
   metti('home', `<section class="carta faccia"><h1 class="maxi">Carte<br>scoperte</h1>${disegno('logo')}
     <div class="sopra giu"><p>Un gioco in due, ognuno dal suo telefono: le risposte si scoprono insieme. Per chi si è appena conosciuto, per chi sta insieme e vuole capirsi meglio, anche in un momento difficile, e per due ex, in un modo un po’ strano.</p>
-    ${n ? `<button class="b" data-a="${n > 1 ? 'partite' : 'riprendi'}">${n > 1 ? `Le mie partite (${n})` : 'Riprendi la partita'}</button><button class="b due" data-a="nuova">Nuova partita</button>` : '<button class="b" data-a="nuova">Gioca in due</button>'}${inApp ? '<button class="link" data-a="incolla">Ho ricevuto un link</button>' : '<button class="link" data-a="guida">Metti il gioco sulla schermata Home</button>'}</div></section>`, '#FFC42E', '#22131F');
+    ${n ? `<button class="b" data-a="${n > 1 ? 'partite' : 'riprendi'}">${n > 1 ? `Le mie partite (${n})` : 'Riprendi la partita'}</button><button class="b due" data-a="nuova">Nuova partita</button>` : '<button class="b" data-a="nuova">Gioca in due</button>'}${inApp ? '<button class="link" data-a="incolla">Ho ricevuto un link</button>' : '<button class="link" data-a="guida">Metti il gioco sulla schermata Home</button>'}${PIEDE}</div></section>`, '#FFC42E', '#22131F');
 }
 const modulo = (tit, sotto, bott) => `<section class="carta"><h1>${tit}</h1><div class="giu"><p>${sotto}</p></div><div class="spazio"></div>
   <form class="giu" data-f="entra"><div><label class="et" for="nick">Il tuo soprannome</label><input class="campo" id="nick" maxlength="16" autocomplete="off" placeholder="Non serve il nome vero" value="${esc(L.nick)}"></div>
   <label class="chk"><input type="checkbox" id="adulto" ${L.adulto ? 'checked' : ''}>Ho almeno 18 anni</label>
   <button class="b">${bott}</button>
-  <p class="nota">Le risposte sono dichiarate da chi gioca e nessuno le verifica. Le vedete solo voi due. La stanza si cancella da sola dopo 7 giorni, oppure quando volete voi.</p></form></section>`;
+  <p class="nota">Le risposte sono dichiarate da chi gioca e nessuno le verifica. Le vedete solo voi due. La stanza si cancella da sola dopo 7 giorni, oppure quando volete voi.</p>${PIEDE}</form></section>`;
 const AIUTO = 'Se hai paura dell’altra persona non giocare: chiama il 1522, gratuito, 24 ore su 24.';
 const scelta = () => metti('scelta', `<section class="carta"><h1>Voi due…</h1>${disegno('si2')}<div class="sopra giu"><p>Le carte cambiano in base alla vostra storia.</p>${Object.entries(PERCORSI).map(([k, x]) => `<button class="b" data-a="percorso" data-k="${k}">${x.nome}</button>`).join('')}<button class="link" data-a="casa">Torna all’inizio</button></div></section>`, '#FFA8C5', '#22131F');
 const nuova = () => metti('nuova', modulo('Come ti chiami qui?', PERCORSI[L.percorso].invito + ' Poi ricevi un link da mandare all’altra persona.' + (L.percorso === 'nuovi' ? '' : `<br><br>${AIUTO}`), 'Crea la stanza'), '#8CCBFF', '#22131F');
@@ -185,7 +209,7 @@ function turno(s) { // [ordine, testo]
   return [0, d && !d.ok ? `${n} propone un accordo` : 'Risposte scoperte: tocca a te'];
 }
 const elenco = righe => metti('partite', `<section class="carta"><h1>Le mie partite</h1><div class="giu"><p>Le vedi solo tu, su questo telefono.</p>${righe}</div><div class="spazio"></div>
-  <div class="giu"><button class="b" data-a="nuova">Nuova partita</button><button class="link" data-a="casa">Torna all’inizio</button></div></section>`, '#9BE3B4', '#22131F');
+  <div class="giu"><button class="b" data-a="nuova">Nuova partita</button><button class="link" data-a="casa">Torna all’inizio</button>${PIEDE}</div></section>`, '#9BE3B4', '#22131F');
 async function partite() {
   if (vista !== 'partite') elenco('<p>Un momento…</p>');
   const r = await Promise.all(stanze().map(async c => { try { return [c, await rpc('game_state', { p_code: c, p_token: mem.get('s.' + c) })]; } catch { return [c, null]; } }));
