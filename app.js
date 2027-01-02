@@ -1,8 +1,8 @@
-import { API, KEY, GIRO } from './config.js?v=14';
-import { CARTE, GIOCHI, PERCORSI, TORNASOLE, VOCE, base, esito, prepara, restano, tratto } from './carte.js?v=14';
-import { premio, immagine } from './premi.js?v=14';
-import { disegno, viso } from './disegni.js?v=14';
-import { jolly, tarocco, testiJolly } from './jolly.js?v=14';
+import { API, KEY, GIRO } from './config.js?v=15';
+import { CARTE, GIOCHI, PERCORSI, TORNASOLE, VOCE, base, esito, extra, prepara, restano, tratto } from './carte.js?v=15';
+import { premio, immagine } from './premi.js?v=15';
+import { disegno, viso } from './disegni.js?v=15';
+import { jolly, tarocco, testiJolly } from './jolly.js?v=15';
 
 const $app = document.getElementById('app'), $avv = document.getElementById('avviso');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -29,6 +29,8 @@ function avviso(t, fisso) { clearTimeout(tAvv); $avv.textContent = t; $avv.class
 async function gioco(nome, arg = {}) {
   const n = ++seq, c = codice;
   const d = await rpc(nome, { p_code: codice, p_token: token, ...arg });
+  if (d.error === 'member') { esciQui(); return iscrizione('scenari'); }
+  await testi(d, c, token);
   if (c !== codice || n < visto) return;
   visto = n;
   if (d.error === 'gone') { chiusa = true; mem.del('s.' + codice); if (mem.get('ultima') === codice) mem.del('ultima'); S = null; disegna(); return; }
@@ -38,6 +40,8 @@ async function gioco(nome, arg = {}) {
   if (errori) { errori = 0; avviso(''); }
   disegna();
 }
+// i testi degli scenari per iscritti non sono nei file del sito: arrivano dal database, solo a chi li sta giocando
+async function testi(s, c, t) { if (s.deck?.some(k => /^sc/.test(k) && !CARTE[base(k)])) extra(await rpc('game_cards', { p_code: c, p_token: t })); }
 async function azione(f) {
   if (occupato) return; occupato = true; $app.classList.add('invio');
   try { await f(); } catch { avviso('Connessione assente. Riprova tra un momento.'); } finally { occupato = false; $app.classList.remove('invio'); }
@@ -65,7 +69,7 @@ function metti(v, html, bg, ink) {
 }
 function adatta() {
   const r = document.documentElement; let z = 1; r.style.setProperty('--stringi', z);
-  while (vista !== 'partite' && z > .78 && $app.firstElementChild?.scrollHeight > innerHeight + 1) r.style.setProperty('--stringi', z = +(z - .03).toFixed(2));
+  while (!['partite', 'iscritti'].includes(vista) && z > .78 && $app.firstElementChild?.scrollHeight > innerHeight + 1) r.style.setProperty('--stringi', z = +(z - .03).toFixed(2));
 }
 addEventListener('resize', () => { if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) adatta(); });
 
@@ -80,13 +84,14 @@ addEventListener('appinstalled', () => { installa = null; avviso('Fatto: trovi i
 function guida() {
   guidaAperta = true;
   // L'app aperta dalla Home di iPhone non vede i dati di Safari: la chiave della partita passa dall'indirizzo, solo finche' la guida e' aperta.
-  if (iOS && token) history.replaceState(null, '', '#' + codice + '~' + token);
+  const chiave = iOS && token && token !== io()?.t; // la chiave dell'iscrizione non va mai nell'indirizzo
+  if (chiave) history.replaceState(null, '', '#' + codice + '~' + token);
   const freccia = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/></svg>';
   const passi = iOS ? [`Apri questa pagina in Safari e tocca Condividi ${freccia}. Se non lo vedi, tocca prima i tre puntini.`, 'Scorri e scegli «Aggiungi alla schermata Home».', 'Lascia acceso «Apri come app web», se compare, e tocca «Aggiungi».', 'Da ora apri il gioco dalla nuova icona.']
     : ['Apri questa pagina in Chrome e tocca i tre puntini in alto a destra.', 'Scegli «Aggiungi a schermata Home» oppure «Installa app».', 'Conferma, poi apri il gioco dalla nuova icona.'];
   metti('guida', `<section class="carta"><h1>Il gioco a tutto schermo</h1><div class="giu"><p>Con l’icona sulla schermata Home il gioco si apre senza le barre del browser e può avvisarti quando tocca a te.</p></div>
     ${installa ? '' : `<ol class="passi">${passi.map(x => `<li><span>${x}</span></li>`).join('')}</ol>`}<div class="spazio"></div>
-    <div class="giu">${iOS && token ? '<p class="nota">La partita continua nell’icona. Non mandare ad altri il link di questa pagina: è la tua chiave personale.</p>' : ''}${installa ? '<button class="b" data-a="installa">Aggiungi adesso</button>' : ''}<button class="b ${installa ? 'due' : ''}" data-a="chiudiguida">Torna al gioco</button></div></section>`, '#C9E265', '#22131F');
+    <div class="giu">${chiave ? '<p class="nota">La partita continua nell’icona. Non mandare ad altri il link di questa pagina: è la tua chiave personale.</p>' : ''}${installa ? '<button class="b" data-a="installa">Aggiungi adesso</button>' : ''}<button class="b ${installa ? 'due' : ''}" data-a="chiudiguida">Torna al gioco</button></div></section>`, '#C9E265', '#22131F');
 }
 const incolla = () => metti('incolla', `<section class="carta"><h1>Incolla qui il link</h1><div class="giu"><p>È quello che ti ha mandato l’altra persona in chat.</p></div><div class="spazio"></div>
   <div class="giu"><input class="campo" id="link" autocomplete="off" autocapitalize="off" aria-label="Link della stanza" placeholder="https://…"><button class="b" data-a="vailink">Entra</button><button class="link" data-a="casa">Torna all’inizio</button></div></section>`, '#8CCBFF', '#22131F');
@@ -139,11 +144,11 @@ function home() {
   const n = stanze().length;
   metti('home', `<section class="carta faccia"><h1 class="maxi">Carte<br>scoperte</h1>${disegno('logo')}
     <div class="sopra giu"><p>Un gioco in due, ognuno dal suo telefono: le risposte si scoprono insieme. Per chi si è appena conosciuto, per chi sta insieme e vuole capirsi meglio, anche in un momento difficile, e per due ex, in un modo un po’ strano.</p>
-    ${n ? `<button class="b" data-a="${n > 1 ? 'partite' : 'riprendi'}">${n > 1 ? `Le mie partite (${n})` : 'Riprendi la partita'}</button><button class="b due" data-a="nuova">Nuova partita</button>` : '<button class="b" data-a="nuova">Gioca in due</button>'}${inApp ? '<button class="link" data-a="incolla">Ho ricevuto un link</button>' : '<button class="link" data-a="guida">Metti il gioco sulla schermata Home</button>'}${PIEDE}</div></section>`, '#FFC42E', '#22131F');
+    ${n ? `<button class="b" data-a="${n > 1 ? 'partite' : 'riprendi'}">${n > 1 ? `Le mie partite (${n})` : 'Riprendi la partita'}</button><button class="b due" data-a="nuova">Nuova partita</button>` : '<button class="b" data-a="nuova">Gioca in due</button>'}<div class="fila">${inApp ? '<button class="link" data-a="incolla">Ho ricevuto un link</button>' : '<button class="link" data-a="guida">Metti sulla Home</button>'}<button class="link" data-a="iscrizione">${io() ? `Ciao, ${esc(io().nick)}` : 'Iscriviti o entra'}</button></div>${PIEDE}</div></section>`, '#FFC42E', '#22131F');
 }
 const modulo = (tit, sotto, bott) => `<section class="carta"><h1>${tit}</h1><div class="giu"><p>${sotto}</p></div><div class="spazio"></div>
-  <form class="giu" data-f="entra"><div><label class="et" for="nick">Il tuo soprannome</label><input class="campo" id="nick" maxlength="16" autocomplete="off" placeholder="Non serve il nome vero" value="${esc(L.nick)}"></div>
-  <label class="chk"><input type="checkbox" id="adulto" ${L.adulto ? 'checked' : ''}>Ho almeno 18 anni</label>
+  <form class="giu" data-f="entra"><div><label class="et" for="nick">Il tuo soprannome</label><input class="campo" id="nick" maxlength="16" autocomplete="off" placeholder="Non serve il nome vero" value="${esc(L.nick ??= io()?.nick)}"></div>
+  <label class="chk"><input type="checkbox" id="adulto" ${(L.adulto ??= !!io()) ? 'checked' : ''}>Ho almeno 18 anni</label>
   <button class="b">${bott}</button>
   <p class="nota">Le risposte sono dichiarate da chi gioca e nessuno le verifica. Le vedete solo voi due. La stanza si cancella da sola 7 giorni dopo l’ultima partita, oppure quando volete voi.</p>${PIEDE}</form></section>`;
 const AIUTO = 'Se hai paura dell’altra persona non giocare: chiama il 1522, gratuito, 24 ore su 24.';
@@ -152,7 +157,7 @@ const nuova = () => metti('nuova', modulo('Come ti chiami qui?', PERCORSI[L.perc
 const ferma = (tit, t) => metti('ferma', `<section class="carta"><h1>${tit}</h1><div class="giu"><p>${t}</p></div><div class="spazio"></div><div class="giu"><button class="b" data-a="casa">Torna all’inizio</button></div></section>`, '#C3A6FF', '#22131F');
 
 async function apri() {
-  guidaAperta = false;
+  guidaAperta = foglio = false;
   if (location.search) { const q = new URLSearchParams(location.search).get('stanza') || ''; history.replaceState(null, '', location.pathname + (location.hash || (/^[a-z0-9]{12}$/.test(q) ? '#' + q : ''))); }
   // arrivo dal vecchio indirizzo ubipin.it/gioco: porta con se' le partite aperte su questo telefono
   if (location.hash.startsWith('#sposta~')) {
@@ -192,8 +197,90 @@ async function entra() {
   mem.set('s.' + d.code, d.token); mem.set('ultima', d.code);
   codice = d.code; token = d.token; L = { entrato: !!era };
   if (location.hash.slice(1) !== codice) history.pushState(null, '', '#' + codice);
+  await sincronizza();
   await gioco('game_state');
   if (era) suona('entrato');
+}
+
+// ---------- iscrizione ----------
+// Facoltativa. Si entra con un codice mandato per email; su questo telefono resta solo una chiave.
+const PRIVACY = '2027-01-02'; // data dell'informativa in privacy.html
+let EXTRA = false, foglio = false, R = {}; // EXTRA: gli scenari per iscritti sono attivi
+function io() { const x = mem.get('io'); return x?.t ? x : null; }
+const INFO = '<a href="privacy.html" target="_blank" rel="noopener">informativa sulla privacy</a>';
+const ERRI = { email: 'Controlla l’indirizzo email.', wait: 'Ti abbiamo appena mandato un codice. Aspetta un minuto.', busy: 'Troppe richieste adesso. Riprova più tardi.', mail: 'Non riusciamo a mandare l’email. Riprova tra poco.',
+  code: 'Il codice non è giusto. Controlla l’ultima email.', expired: 'Questo codice non vale più. Chiedine uno nuovo.', nick: ERR.nick, adult: 'Ci si può iscrivere solo da 18 anni in su.', privacy: 'Qualcosa non va. Riapri il gioco.' };
+const pagina = (v, tit, sotto, giu, f, bg = '#C3A6FF') => { foglio = true; metti(v, `<section class="carta"><h1>${tit}</h1><div class="giu">${sotto}</div><div class="spazio"></div><${f ? `form novalidate data-f="${f}"` : 'div'} class="giu">${giu}</${f ? 'form' : 'div'}></section>`, bg, '#22131F'); };
+function iscrizione(perche) {
+  if (R.perche !== perche) R = { email: R.email, perche };
+  pagina('iscr', 'Iscriviti gratis', `<p>${perche === 'scenari' ? 'Questi scenari sono riservati agli iscritti. Basta la tua email, poi torni subito alla partita.' : 'Basta la tua email, senza password. Chi non si iscrive continua a giocare come sempre.'}</p>
+    <ul class="punti"><li>${EXTRA ? '100 scenari in più, da giocare con chi vuoi' : 'Presto 100 scenari in più, riservati agli iscritti'}</li><li>Ritrovi le tue partite aperte su ogni telefono</li><li>Cancelli l’iscrizione quando vuoi, da qui</li></ul>`,
+    `<div><label class="et" for="email">La tua email</label><input class="campo" id="email" data-r="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" maxlength="254" value="${esc(R.email)}"></div>
+    <button class="b">Mandami il codice</button><p class="nota">Se sei già iscritto entri con la stessa email. L’altra persona non la vede mai. Leggi l’${INFO}.</p><button type="button" class="link" data-a="chiudifoglio">Non adesso</button>`, 'mandaCodice');
+}
+const codiceV = () => pagina('codice', 'Guarda la tua email', `<p>Abbiamo mandato un codice di 6 cifre a <strong>${esc(R.email)}</strong>. Vale 20 minuti. Se non lo trovi, cercalo nella posta indesiderata.</p>`,
+  `<div><label class="et" for="cod">Il codice</label><input class="campo cifre" id="cod" data-r="codice" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${esc(R.codice)}"></div>
+  <button class="b">Continua</button><div class="fila"><button type="button" class="link" data-a="nuovocodice">Manda un altro codice</button><button type="button" class="link" data-a="altraemail">Cambia email</button></div><button type="button" class="link" data-a="chiudifoglio">Torna al gioco</button>`, 'verifica');
+const datiV = () => pagina('dati', 'Ultimo passo', '<p>L’email è confermata. Scegli come ti vedono gli altri giocatori.</p>',
+  `<div><label class="et" for="rnick">Il tuo soprannome</label><input class="campo" id="rnick" data-r="nick" maxlength="16" autocomplete="off" placeholder="Non serve il nome vero" value="${esc(R.nick)}"></div>
+  <label class="chk"><input type="checkbox" id="radulto" data-r="adulto" ${R.adulto ? 'checked' : ''}>Ho almeno 18 anni</label>
+  <label class="chk"><input type="checkbox" id="rnews" data-r="news" ${R.news ? 'checked' : ''}>Scrivetemi le novità del gioco (facoltativo)</label>
+  <button class="b">Completa l’iscrizione</button><p class="nota">Come usiamo i tuoi dati: ${INFO}.</p>`, 'completa');
+async function mandaCodice() {
+  const e = (R.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(e)) return avviso(ERRI.email);
+  const r = await fetch(`${API}/functions/v1/game-mail`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: e }), signal: AbortSignal.timeout?.(20000) });
+  const d = await r.json();
+  if (d.error && !(d.error === 'wait' && vista === 'iscr')) return avviso(ERRI[d.error] || ERRI.mail);
+  Object.assign(R, { email: e, codice: '' }); mem.set('codice', { e, t: Date.now(), p: R.perche });
+  if (vista === 'codice') avviso('Nuovo codice mandato. Vale solo l’ultimo.'); codiceV();
+}
+const entraIo = x => rpc('game_member_enter', { p_email: R.email, p_code: (R.codice || '').replace(/\D/g, ''), p_nick: null, p_adult: null, p_news: null, p_privacy: null, ...x });
+async function verifica() {
+  if (!/^\d{6}$/.test((R.codice || '').replace(/\s/g, ''))) return avviso('Il codice ha 6 cifre.');
+  const d = await entraIo();
+  if (d.nuovo) { R.nick ||= (S?.players[S.me]?.nick || ''); return datiV(); }
+  return dentro(d, 'Eccoti di nuovo.');
+}
+async function completa() {
+  const n = (R.nick || '').trim();
+  if (!n) return avviso(ERRI.nick);
+  if (!R.adulto) return avviso('Conferma di avere almeno 18 anni.');
+  return dentro(await entraIo({ p_nick: n, p_adult: true, p_news: !!R.news, p_privacy: PRIVACY }), 'Iscrizione fatta. Buon gioco!');
+}
+async function dentro(d, t) {
+  if (d.error) { avviso(ERRI[d.error] || 'Qualcosa non va. Riprova.'); if (d.error === 'expired') codiceV(); return; }
+  mem.set('io', { t: d.token, nick: R.nick || '' }); mem.del('codice');
+  const stavo = codice; R = {};
+  await sincronizza();
+  if (stavo) chiudifoglio(); else account();
+  avviso(t);
+}
+// collega all'iscrizione le partite di questo telefono e recupera quelle giocate altrove
+async function sincronizza() {
+  const x = io(); if (!x) return;
+  try {
+    const d = await rpc('game_member_sync', { p_member: x.t, p_rooms: stanze().slice(-60).map(c => [c, mem.get('s.' + c)]) });
+    if (d.error) return d.error === 'session' ? esciQui() : undefined;
+    const { rooms, ...dati } = d; mem.set('io', { t: x.t, ...dati });
+    for (const c of rooms) if (!mem.get('s.' + c)) mem.set('s.' + c, x.t);
+  } catch { /* si riprova la prossima volta */ }
+}
+function esciQui() { const t = io()?.t; mem.del('io'); if (t) for (const c of stanze()) if (mem.get('s.' + c) === t) mem.del('s.' + c); }
+const scaduta = () => { esciQui(); iscrizione(); avviso('Entra di nuovo con la tua email.'); };
+function chiudifoglio() { foglio = false; mem.del('codice'); firma = ''; vista = ''; S || chiusa ? disegna() : apri(); }
+function account() {
+  const x = io(); R = {};
+  pagina('account', `Ciao, ${esc(x.nick)}`, `<p>La tua email è <strong>${esc(x.email)}</strong>. L’altra persona non la vede mai.</p><p>${EXTRA ? 'Hai 100 scenari in più: li trovi a fine partita, toccando «Giochiamo ancora?». Serve che sia iscritta anche l’altra persona.' : 'Stiamo preparando 100 scenari riservati agli iscritti: li troverai a fine partita, in «Giochiamo ancora?».'}</p>
+    <label class="chk"><input type="checkbox" data-a="novita" ${x.news ? 'checked' : ''}>Scrivetemi le novità del gioco</label>`,
+    `${x.admin ? '<button class="b due" data-a="iscritti">Vedi gli iscritti</button>' : ''}<button class="b" data-a="chiudifoglio">Torna al gioco</button><div class="fila"><button class="link" data-a="escidaqui">Esci</button><button class="link" data-a="cancellami">Cancella iscrizione</button></div><p class="nota">Leggi l’${INFO}.</p>`);
+}
+async function iscritti() { // solo per chi gestisce il gioco
+  const d = await rpc('game_member_list', { p_member: io().t });
+  if (d.error) return avviso('Questa pagina è riservata.');
+  R.novita = d.filter(x => x.news).map(x => x.email);
+  pagina('iscritti', `Iscritti: ${d.length}`, `<p>${R.novita.length} vogliono le novità: solo a loro puoi scrivere.</p>${d.map(x => `<div class="r iscritto"><b>${esc(x.nick)}</b><i>${esc(x.email)}<br>${new Date(x.at).toLocaleDateString('it-IT')}${x.news ? ', vuole le novità' : ''}</i></div>`).join('')}`,
+    `${R.novita.length ? '<button class="b" data-a="copiaemail">Copia le email di chi vuole le novità</button>' : ''}<button class="link" data-a="iscrizione">Indietro</button>`);
 }
 
 // ---------- le mie partite ----------
@@ -209,11 +296,11 @@ function turno(s) { // [ordine, testo]
   if (d && !d.ok && d.by === io) return [2, `Aspetti la conferma di ${n}`];
   return [0, d && !d.ok ? `${n} propone un accordo` : 'Risposte scoperte: tocca a te'];
 }
-const elenco = righe => metti('partite', `<section class="carta"><h1>Le mie partite</h1><div class="giu"><p>Le vedi solo tu, su questo telefono.</p>${righe}</div><div class="spazio"></div>
+const elenco = righe => metti('partite', `<section class="carta"><h1>Le mie partite</h1><div class="giu"><p>${io() ? 'Le ritrovi su ogni telefono da cui entri con la tua email.' : 'Le vedi solo tu, su questo telefono.'}</p>${righe}</div><div class="spazio"></div>
   <div class="giu"><button class="b" data-a="nuova">Nuova partita</button><button class="link" data-a="casa">Torna all’inizio</button>${PIEDE}</div></section>`, '#9BE3B4', '#22131F');
 async function partite() {
-  if (vista !== 'partite') elenco('<p>Un momento…</p>');
-  const r = await Promise.all(stanze().map(async c => { try { const s = await rpc('game_state', { p_code: c, p_token: mem.get('s.' + c) }); return [c, s.deck ? prepara(s) : s]; } catch { return [c, null]; } }));
+  if (vista !== 'partite') { elenco('<p>Un momento…</p>'); await sincronizza(); }
+  const r = await Promise.all(stanze().map(async c => { try { const s = await rpc('game_state', { p_code: c, p_token: mem.get('s.' + c) }); await testi(s, c, mem.get('s.' + c)); return [c, s.deck ? prepara(s) : s]; } catch { return [c, null]; } }));
   if (vista !== 'partite') return;
   for (const [c, s] of r) if (s?.error === 'gone') mem.del('s.' + c);
   const vive = r.filter(([, s]) => !s?.error).map(([c, s]) => [c, s, s ? turno(s) : [4, 'Connessione assente']]).sort((a, b) => a[2][0] - b[2][0]);
@@ -225,7 +312,7 @@ setInterval(() => { if (vista === 'partite' && !document.hidden) partite(); }, 6
 
 // ---------- partita ----------
 function disegna() {
-  if (guidaAperta) return;
+  if (guidaAperta || foglio) return;
   if (chiusa) return ferma('La stanza è chiusa', 'È stata cancellata oppure sono passati 7 giorni. Le risposte non ci sono più.');
   const { now, expires_at, players, ...resto } = S;
   const f = JSON.stringify([resto, Object.keys(players), L.pos, L.aperta, L.cambia, L.via, L.entrato && !L.via && S.players[1].online, L.riassunto, L.ancora, L.esce]);
@@ -309,12 +396,12 @@ function carta(k) {
   if (jolly(k)) return cartaJolly(k);
   const c = CARTE[k], chi = S.done[k] || [], io = chi.includes(S.me), tutti = chi.length === 2, lunga = c.q.length > 60 ? 'lunga' : '';
   const tit = `<p class="tema">${c.tema}</p><h1 class="${lunga}">${c.q}</h1>`;
-  if (!tutti && !io && L.aperta !== k) return metti(k, `<section class="carta faccia">${testa(numero(k))}${disegno(k)}<div class="sopra">${tit}
+  if (!tutti && !io && L.aperta !== k) return metti(k, `<section class="carta faccia">${testa(numero(k))}${disegno(c.dis || k)}<div class="sopra">${tit}
     <div class="giu">${chi.length ? `<p>${esc(nome(altro()))} ha risposto, tocca a te.</p>` : ''}<button class="b" data-a="apri">Rispondi</button></div></div></section>`, c.bg, c.ink);
   if (!tutti && !io) return metti(k + 'r', `<section class="carta">${testa(numero(k))}<div style="margin-top:1.4rem">${tit}</div><div class="spazio"></div><div>
     <div class="giu">${scelte(k)}<input class="campo" id="nota" maxlength="140" autocomplete="off" aria-label="Aggiungi una parola" placeholder="${CARTE[k].nota || 'Aggiungi una parola, se vuoi'}" value="${esc(L[k].n)}">
     <button class="b" id="invia" data-a="rispondi" data-k="${k}" ${pronta(k) ? '' : 'disabled'}>Rispondi in segreto</button></div></div></section>`, c.bg, c.ink);
-  if (!tutti) return metti(k + 'a', `<section class="carta faccia">${testa(numero(k))}${disegno(k)}<div class="sopra">${tit}
+  if (!tutti) return metti(k + 'a', `<section class="carta faccia">${testa(numero(k))}${disegno(c.dis || k)}<div class="sopra">${tit}
     <div class="giu">${attesa(S.players[altro()] ? `Hai risposto. Manca ${esc(nome(altro()))}, poi le risposte si scoprono insieme.` : 'Hai risposto. Il gioco continua quando l’altra persona apre il tuo link.')}${rimanda()}</div></div></section>`, c.bg, c.ink);
 
   const patto = k[0] === 'q' ? `<p>${c.dopo}</p><button class="b" data-a="avanti">Avanti per entrambi</button>` : accordo(k);
@@ -344,7 +431,7 @@ function finale() {
   if (fotoDi !== x.k) { fotoDi = x.k; foto = null; immagine(x, disegno(x.k)).then(b => { if (fotoDi === x.k) foto = new File([b], `carte-scoperte-${x.k}.png`, { type: 'image/png' }); }).catch(() => {}); }
   metti('premio', `<section class="carta premio">${testa()}${disegno(x.k)}<div class="sopra"><p class="tema">Il vostro premio</p><h1>${x.nome}</h1><div class="giu"><p>${x.testo}</p>
     <div class="patto"><strong>Una domanda per stasera</strong><q>${x.domanda}</q><button class="b" data-a="domanda">Manda in chat</button></div>
-    <div class="due-b"><button class="b due" data-a="foto">Condividi il premio</button><button class="b due" style="flex:1" data-a="riassunto">Accordi</button></div>${ancoraB()}</div></div></section>`, x.bg, x.ink);
+    <div class="due-b"><button class="b due" data-a="foto">Condividi il premio</button><button class="b due" style="flex:1" data-a="riassunto">Accordi</button></div>${ancoraB()}${io() ? '' : `<button class="link" data-a="iscrizione">${EXTRA ? 'Iscriviti gratis: 100 scenari in più' : 'Iscriviti gratis e ritrova le tue partite'}</button>`}</div></div></section>`, x.bg, x.ink);
 }
 // un'altra partita: uno propone, l'altro dice si' o no. Nessuno va avanti per forza.
 function ancoraB() {
@@ -356,10 +443,10 @@ function ancoraB() {
 function ancora() {
   const p = S.again || {}, lui = esc(nome(altro()));
   if (p.n && p.by === S.me) { L.ancora = false; return finale(); }
-  if (p.n) return metti('proposta', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">${lui} vuole giocare ancora</h1>${disegno('home')}<div class="sopra giu"><div class="patto"><strong>${GIOCHI[p.n].nome}, 6 carte</strong><q>${GIOCHI[p.n].sotto}</q></div><p>Decidi tu. Si gioca solo se vi va a tutti e due, e potete fermarvi quando volete.</p>
-    <button class="b" data-a="accetta">Sì, giochiamo</button><button class="b due" data-a="rifiuta">Per ora no</button><button class="link" data-a="chiudiancora">Torna al premio</button></div></section>`, '#FFC42E', '#22131F');
+  if (p.n) return metti('proposta', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">${lui} vuole giocare ancora</h1>${disegno('home')}<div class="sopra giu"><div class="patto"><strong>${GIOCHI[p.n].nome}, 6 carte</strong><q>${GIOCHI[p.n].sotto}</q></div><p>Decidi tu. Si gioca solo se vi va a tutti e due, e potete fermarvi quando volete.${p.n === 5 && !io() ? ' Questa partita è per gli iscritti: l’iscrizione è gratuita e richiede un minuto.' : ''}</p>
+    <button class="b" data-a="accetta">${p.n === 5 && !io() ? 'Mi iscrivo e gioco' : 'Sì, giochiamo'}</button><button class="b due" data-a="rifiuta">Per ora no</button><button class="link" data-a="chiudiancora">Torna al premio</button></div></section>`, '#FFC42E', '#22131F');
   metti('ancora', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">Un’altra partita?</h1>${disegno('home')}<div class="sopra giu"><p>Scegli quale proporre a ${lui}. Si gioca solo se vi va a tutti e due, nella stessa stanza, e potete fermarvi quando volete.</p>
-    ${restano(S).map(n => `<button class="r gioco" data-a="proponigioco" data-n="${n}"><b>${GIOCHI[n].nome}</b><i>${GIOCHI[n].sotto}</i></button>`).join('')}<button class="link" data-a="chiudiancora">No, per ora basta così</button></div></section>`, '#FFC42E', '#22131F');
+    ${restano(S).map(n => `<button class="r gioco" data-a="proponigioco" data-n="${n}"><b>${GIOCHI[n].nome}</b><i>${GIOCHI[n].sotto}</i></button>`).join('')}${EXTRA ? `<button class="r gioco" data-a="proponigioco" data-n="5"><b>${GIOCHI[5].nome}</b><i>${GIOCHI[5].sotto}${io() ? '' : ' Per giocarla serve l’iscrizione, gratuita.'}</i></button>` : ''}<button class="link" data-a="chiudiancora">No, per ora basta così</button></div></section>`, '#FFC42E', '#22131F');
 }
 const esce = () => metti('esce', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">Vuoi fermarti?</h1><div class="giu"><p>Va bene in qualsiasi momento, senza spiegazioni.</p></div><div class="spazio"></div><div class="giu">
     <button class="b" data-a="casa">Continuo più tardi</button><p class="nota">La partita resta com’è: la ritrovi nella pagina iniziale o riaprendo il link.</p>
@@ -369,14 +456,15 @@ function fine() {
   if (!L.riassunto) return finale();
   const mazzo = tratto(S), P = { ...PERCORSI[S.kind || 'nuovi'] }, G = GIOCHI[base(mazzo.at(-2)).at(-1)];
   if (G) Object.assign(P, { testo: 'Un’altra partita insieme, a carte scoperte.' }, G);
-  const rossi = S.deck[0] !== 't' ? 0 : calcola().filter(x => x.col === 'rosso').length, m = S.deals[mazzo.at(-2)], si = m?.ok && m.kind === 'ok';
-  const fatti = Object.entries(S.deals).filter(([k, d]) => d.ok && d.kind === 'ok' && mazzo.includes(k)), tot = mazzo.filter(k => /^[sm][a-z]?\d/.test(k)).length;
+  const rossi = S.deck[0] !== 't' ? 0 : calcola().filter(x => x.col === 'rosso').length, m = S.deals[mazzo.at(-2)];
+  const fatti = Object.entries(S.deals).filter(([k, d]) => d.ok && d.kind === 'ok' && mazzo.includes(k)), tot = mazzo.filter(k => /^[sm][a-z]?\d/.test(k)).length, scen = G === GIOCHI[5];
+  const si = scen ? fatti.length > 0 : m?.ok && m.kind === 'ok';
   const tipo = !m?.ok ? 'Vi siete fermati prima della fine, e va bene così.' : P.testo ? P.testo : !si ? 'Non tutte le carte finiscono con un appuntamento. Salutatevi con gentilezza: avete giocato a carte scoperte.'
     : rossi === 0 ? 'Nessun punto rosso nella vostra cartina tornasole. Il resto ditevelo di persona.'
     : rossi === 1 ? 'C’è un punto da chiarire nella vostra cartina tornasole. Parlatene prima di vedervi.'
     : `Ci sono ${rossi} punti da chiarire nella vostra cartina tornasole. Parlatene prima di vedervi.`;
   metti('fine', `<section class="carta">${testa()}<h1 style="margin-top:1.4rem">${si ? P.si || 'Ci vediamo!' : P.no || 'Strade diverse, va bene così'}</h1>
-    <div class="spazio"></div><div class="giu">${si ? `<div class="patto"><strong>${P.patto || 'Il vostro appuntamento'}</strong><q>${esc(m.body)}</q></div>` : ''}<p>${tipo}</p><p><strong>${fatti.length === 1 ? 'Avete trovato 1 accordo' : `Avete trovato ${fatti.length} accordi`} su ${tot}.</strong></p>
+    <div class="spazio"></div><div class="giu">${si && !scen ? `<div class="patto"><strong>${P.patto || 'Il vostro appuntamento'}</strong><q>${esc(m.body)}</q></div>` : ''}<p>${tipo}</p><p><strong>${fatti.length === 1 ? 'Avete trovato 1 accordo' : `Avete trovato ${fatti.length} accordi`} su ${tot}.</strong></p>
     ${fatti.filter(([k]) => k[0] !== 'm').map(([k, d]) => `<p>${CARTE[k].tema}: ${esc(d.body)}</p>`).join('')}
     ${P.testo && S.kind !== 'nuovi' ? `<p class="nota">${AIUTO.replace('non giocare: ', '')}</p>` : ''}${si && !P.testo ? '<p class="nota">Per il primo incontro scegliete un posto pubblico, dite a una persona di fiducia dove andate e andateci con i vostri mezzi.</p>' : ''}
     <button class="b" data-a="alpremio">Torna al premio</button><button class="link" data-a="${L.sicuro ? 'cancella' : 'sicuro'}">${L.sicuro ? 'Tocca ancora: si cancella per entrambi' : 'Cancella la stanza e le risposte'}</button></div></section>`, '#FFE3EC', '#22131F');
@@ -401,6 +489,14 @@ async function condividi(text, solo) {
 async function copia() { try { await navigator.clipboard.writeText(linkStanza()); avviso('Link copiato. Incollalo in chat.'); } catch { prompt('Copia questo link:', linkStanza()); } }
 const proponi = (kind, body) => { const k = attuale(); return azione(async () => { await gioco('game_deal', { p_card: k, p_kind: kind, p_body: body }); suona('accordo'); L.cambia = null; firma = ''; if (S) disegna(); }); };
 const A = {
+  iscrizione() { io() ? account() : iscrizione(); }, chiudifoglio,
+  altraemail() { mem.del('codice'); iscrizione(R.perche); },
+  nuovocodice() { azione(mandaCodice); },
+  novita(e) { const on = e.checked; azione(async () => { const d = await rpc('game_member_news', { p_member: io().t, p_on: on }); if (d.error) return scaduta(); mem.set('io', { ...io(), news: on }); avviso(on ? 'Va bene: ti scriveremo le novità.' : 'Fatto: niente novità per email.'); }); },
+  escidaqui() { azione(async () => { await rpc('game_member_out', { p_member: io().t }); esciQui(); A.casa(); avviso('Fatto. Le tue partite ti aspettano.'); }); },
+  cancellami(e) { if (!R.sicuro) { R.sicuro = true; e.textContent = 'Tocca ancora: cancella la mia iscrizione'; return; } azione(async () => { await rpc('game_member_delete', { p_member: io().t }); esciQui(); R = {}; A.casa(); avviso('Iscrizione cancellata.'); }); },
+  iscritti() { azione(iscritti); },
+  async copiaemail() { try { await navigator.clipboard.writeText(R.novita.join(', ')); avviso('Indirizzi copiati.'); } catch { prompt('Copia gli indirizzi:', R.novita.join(', ')); } },
   nuova() { L = {}; scelta(); },
   percorso(e) { L.percorso = e.dataset.k; nuova(); },
   riprendi() { location.hash = stanze()[0]; },
@@ -414,8 +510,8 @@ const A = {
     if (S) disegna();
   },
   ancora() { L.ancora = true; disegna(); }, chiudiancora() { L.ancora = false; disegna(); },
-  proponigioco(e) { const da = S.step; azione(async () => { await gioco('game_again', { p_from: da, p_game: +e.dataset.n }); if (S?.again?.by === S?.me) { L.ancora = false; suona('ancora'); } firma = ''; if (S) disegna(); }); },
-  accetta() { const da = S.step; azione(async () => { await gioco('game_reply', { p_from: da, p_game: S.again.n, p_yes: true }); suona('si'); }); },
+  proponigioco(e) { if (+e.dataset.n === 5 && !io()) return iscrizione('scenari'); const da = S.step; azione(async () => { await gioco('game_again', { p_from: da, p_game: +e.dataset.n }); if (S?.again?.by === S?.me) { L.ancora = false; suona('ancora'); } firma = ''; if (S) disegna(); }); },
+  accetta() { if (S.again.n === 5 && !io()) return iscrizione('scenari'); const da = S.step; azione(async () => { await gioco('game_reply', { p_from: da, p_game: S.again.n, p_yes: true }); suona('si'); }); },
   rifiuta() { azione(async () => { await gioco('game_reply', { p_from: S.step, p_game: S.again.n, p_yes: false }); L.ancora = false; firma = ''; if (S) disegna(); }); },
   ritira() { azione(() => gioco('game_reply', { p_from: S.step, p_game: S.again.n, p_yes: false })); },
   ferma() { azione(() => gioco('game_stop', { p_from: S.step })); }, resto() { L.esce = false; disegna(); },
@@ -457,8 +553,8 @@ const A = {
   cancella() { azione(async () => { await rpc('game_delete', { p_code: codice, p_token: token }); mem.del('s.' + codice); mem.del('ultima'); A.casa(); avviso('Stanza cancellata.'); }); },
 };
 $app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b); });
-$app.addEventListener('input', e => { const t = e.target, k = S && attuale(); if (t.id === 'nick') L.nick = t.value; if (t.id === 'adulto') L.adulto = t.checked; if (t.id === 'nota') { L[k].n = t.value; if (jolly(k)) document.getElementById('invia').disabled = !t.value.trim(); } if (t.id === 'testo') L['x' + k] = t.value; if (t.id === 'dove') L.dove = t.value; if (t.id === 'quando') L.quando = t.value; });
-$app.addEventListener('submit', e => { e.preventDefault(); azione(entra); });
+$app.addEventListener('input', e => { const t = e.target, k = S && attuale(); if (t.id === 'nick') L.nick = t.value; if (t.id === 'adulto') L.adulto = t.checked; if (t.dataset.r) R[t.dataset.r] = t.type === 'checkbox' ? t.checked : t.value; if (t.id === 'nota') { L[k].n = t.value; if (jolly(k)) document.getElementById('invia').disabled = !t.value.trim(); } if (t.id === 'testo') L['x' + k] = t.value; if (t.id === 'dove') L.dove = t.value; if (t.id === 'quando') L.quando = t.value; });
+$app.addEventListener('submit', e => { e.preventDefault(); azione({ entra, mandaCodice, verifica, completa }[e.target.dataset.f]); });
 addEventListener('hashchange', () => { if (location.hash.slice(1) !== codice || !S) apri(); }); addEventListener('popstate', () => { if (location.hash.slice(1) !== codice) apri(); });
 // Senza https il telefono non permette di condividere ne' di copiare, e avvisa che il sito non e' sicuro: si passa subito a un indirizzo protetto, con le partite aperte.
 async function proteggi() {
@@ -468,4 +564,11 @@ async function proteggi() {
   const pronto = await fetch('https://cartescoperte.online/config.js', { cache: 'no-store', signal: AbortSignal.timeout?.(6000) }).then(r => r.ok, () => false);
   location.replace((pronto ? 'https://cartescoperte.online/' : 'https://ubipin.it/gioco/') + (ch ? `#sposta~${ch}~${st}` : st ? '#' + st : ''));
 }
-if (location.protocol === 'http:' && location.hostname.endsWith('cartescoperte.online')) proteggi(); else apri();
+if (location.protocol === 'http:' && location.hostname.endsWith('cartescoperte.online')) proteggi(); else {
+  rpc('game_extra', {}).then(d => { EXTRA = !!d.on; firma = ''; if (S) disegna(); }).catch(() => {});
+  apri().then(async () => {
+    const m = mem.get('codice');
+    if (!io() && m && Date.now() - m.t < 1200000) { R = { email: m.e, perche: m.p }; foglio = true; L.ancora = m.p === 'scenari'; return codiceV(); } // era andato a leggere l'email
+    if (io()) { await sincronizza(); if (vista === 'home') home(); }
+  });
+}

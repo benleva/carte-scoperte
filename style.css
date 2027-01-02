@@ -105,6 +105,12 @@ label.chk { display: flex; gap: 1.2rem; align-items: center; font-size: 1.55rem;
 #nuova .poi { background: none; color: inherit; width: 4rem; padding: 0; }
 .gioco { border: 0; width: 100%; text-align: left; animation: none; grid-template-columns: 1fr; } .gioco b { font-size: 2rem; }
 .gioco i { grid-column: 1; }
+.fila { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 .6rem; }
+.fila .link { padding: 1rem .6rem; }
+.punti { padding-left: 2rem; display: grid; gap: .8rem; font-size: 1.65rem; font-weight: 600; line-height: 1.3; }
+.cifre { font-size: 3rem; letter-spacing: .6rem; font-variant-numeric: tabular-nums; }
+.carta a { color: inherit; font-weight: 700; }
+.iscritto { animation: none; grid-template-columns: 1fr; } .iscritto i { grid-column: 1; }
 .tarocco { min-height: 14rem; margin-top: 1rem; filter: drop-shadow(0 .6rem 1.6rem #0009); }
 .jolly .tarocco { animation: volta .8s cubic-bezier(.2, .8, .2, 1) backwards; }
 @keyframes volta { from { transform: perspective(90rem) rotateY(95deg) scale(.85); opacity: 0; } }

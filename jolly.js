@@ -1,7 +1,7 @@
 // Carte jolly: dieci tarocchi disegnati per questo gioco. Una a partita, a meta', per staccare un momento.
 // Risposta libera e scoperta insieme; si puo' passare; non contano per il premio.
-import { CARTE } from './carte.js?v=14';
-import { tondo, quadro } from './disegni.js?v=14';
+import { CARTE } from './carte.js?v=15';
+import { tondo, quadro } from './disegni.js?v=15';
 const K = '#22131F', O = '#E8B23A', C = '#FFF3DC', R = '#FF5A36';
 const giri = (n, f) => Array.from({ length: n }, (_, i) => f(i * 360 / n, i)).join('');
 const stella = (x, y, s = 1, c = O) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0-14L3.6-3.6L14 0L3.6 3.6L0 14L-3.6 3.6L-14 0L-3.6-3.6Z" fill="${c}"/>`;
