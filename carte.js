@@ -135,6 +135,13 @@ export const GIOCHI = { // il numero e' quello della carta finale (m2, mi3...) e
   3: { nome: 'Più a fondo', sotto: 'Paure, fiducia, futuro e una promessa.', premio: 'chiave', si: 'Promessa fatta', no: 'Nessuna promessa, va bene così', patto: 'La vostra promessa' },
   4: { nome: 'A sorpresa', sotto: 'Sei carte già viste, mescolate. Rispondete come vi sentite oggi.' }, // quando le altre due sono finite, quante volte si vuole
 };
+GIOCHI[5] = GIOCHI.c = { nome: 'Solo per iscritti', sotto: 'Sei scenari tra i 100 in più: ogni volta diversi.', premio: 'bussola', si: 'Sei situazioni, insieme', no: 'Nessun accordo, va bene così' }; // le sue carte finiscono con «c»
+// Scenari per iscritti: i testi arrivano dal database, qui c'e' solo l'aspetto di ogni gruppo (disegno e colori di una carta esistente).
+const GRUPPI = { Ruolo: 's2', Tempo: 'q2', Valori: 'q8', Conflitto: 's4', Affetto: 'q3', Futuro: 'q9', 'Primi passi': 'm1', 'Vita insieme': 'qi1', 'Momenti difficili': 's5', Ex: 'me1' };
+export function extra(d) {
+  for (const [k, x] of Object.entries(d)) { const dis = GRUPPI[x.g] || 's1', { bg, ink } = CARTE[dis];
+    CARTE[k] = { tema: x.t, q: x.q, o: x.o, max: 1, bg, ink, dis, es: 'Scrivete il vostro accordo in una frase', ...(x.s ? { scambio: 'Tu difendi la scelta di {lui}', dopo: 'Scambiatevi i ruoli per 3 minuti, poi trovate un accordo.' } : { dopo: 'Avete 3 minuti. Parlatene e trovate una soluzione che vada bene a tutti e due.' }) }; }
+}
 export const base = k => k.split('x')[0]; // q4x5 = la carta q4 rigiocata nella quinta partita
 export const prepara = s => { for (const k of s.deck || []) CARTE[k] ??= CARTE[base(k)]; return s; };
 export const restano = s => { const f = [2, 3].filter(n => !s.deck.some(k => k[0] === 'm' && k.at(-1) === String(n) && base(k) === k)); return f.length ? f : [4]; };

@@ -1,5 +1,5 @@
 // Carte premio: il finale della partita. Ogni partita ne riceve una sola, uguale per entrambi.
-import { esito, GIOCHI, base, giroOra, tratto } from './carte.js?v=13';
+import { esito, GIOCHI, base, giroOra, tratto } from './carte.js?v=14';
 export const PREMI = {
   sintonia: { nome: 'Cuori in sintonia', bg: '#FFC42E', ink: '#22131F', testo: 'Nessun punto rosso e un incontro fissato. Le due metà combaciano: il resto si scopre di persona.',
     stasera: ['Qual è la prima cosa che hai pensato di me?', 'Cosa ti piacerebbe fare dopo il primo caffè?', 'Cosa devo sapere di te prima di vederci?'] },
@@ -22,12 +22,14 @@ export const PREMI = {
     stasera: ['Cosa ti fa ridere anche nelle giornate no?', 'Quale figuraccia non mi hai ancora raccontato?', 'Chi dei due vince la sfida, secondo te?'] },
   chiave: { nome: 'Cuore a carte scoperte', bg: '#0B6E7F', ink: '#FFF3DC', testo: 'Avete parlato di cose vere e vi siete fatti una promessa. Questo cuore si apre solo da dentro.',
     stasera: ['Quale risposta ti è costata di più?', 'Cosa ti ha fatto sentire a tuo agio oggi?', 'Quale mia risposta vorresti capire meglio?'] },
+  bussola: { nome: 'Cuore con la bussola', bg: '#C9E265', ink: '#22131F', testo: 'Sei situazioni vere e almeno un accordo. Quando la strada si complica, sapete cercarla insieme.',
+    stasera: ['In quale scenario ti sei sentito più capito?', 'Quale situazione ci è capitata davvero, o potrebbe capitarci?', 'Su cosa abbiamo trovato l’accordo più in fretta, secondo te?'] },
   pausa: { nome: 'Cuore in pausa', bg: '#8CCBFF', ink: '#22131F', testo: 'Vi siete fermati qui, senza un accordo finale. Anche riposare va bene.',
     stasera: ['Quale carta rigiocheresti subito?', 'Cosa ti ha sorpreso di me?', 'Di cosa ti va di parlare, senza carte?'] },
 };
 // Quale premio: conta prima l'ultima carta (incontro, patto o finale), poi la cartina tornasole.
 export function premio(s, codice, g = giroOra(s)) {
-  const ultima = tratto(s, g).at(-2), si = s.deals[ultima]?.kind === 'ok', altra = GIOCHI[base(ultima).at(-1)];
+  const ultima = tratto(s, g).at(-2), altra = GIOCHI[base(ultima).at(-1)], si = altra === GIOCHI[5] ? tratto(s, g).some(k => s.deals[k]?.ok && s.deals[k].kind === 'ok') : s.deals[ultima]?.kind === 'ok';
   let k;
   if (!s.deals[ultima]?.ok) k = 'pausa'; // si sono fermati prima
   else if (altra) k = si ? altra.premio : 'pausa';
