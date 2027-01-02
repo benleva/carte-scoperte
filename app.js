@@ -1,7 +1,8 @@
-import { API, KEY, GIRO } from './config.js?v=14';
-import { CARTE, GIOCHI, PERCORSI, TORNASOLE, VOCE, base, esito, extra, prepara, restano, tratto } from './carte.js?v=14';
-import { premio, immagine } from './premi.js?v=14';
-import { disegno, viso } from './disegni.js?v=14';
+import { API, KEY, GIRO } from './config.js?v=15';
+import { CARTE, GIOCHI, PERCORSI, TORNASOLE, VOCE, base, esito, extra, prepara, restano, tratto } from './carte.js?v=15';
+import { premio, immagine } from './premi.js?v=15';
+import { disegno, viso } from './disegni.js?v=15';
+import { jolly, tarocco, testiJolly } from './jolly.js?v=15';
 
 const $app = document.getElementById('app'), $avv = document.getElementById('avviso');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -328,7 +329,7 @@ function disegna() {
   if (k === 'fine') return fine();
   carta(k);
 }
-const numero = (k, s = S) => { const t = tratto(s).flatMap(x => x === 't' ? TORNASOLE : CARTE[x] ? [x] : []); return `${t.indexOf(k) + 1} di ${t.length}`; };
+const numero = (k, s = S) => { const t = tratto(s).flatMap(x => x === 't' ? TORNASOLE : CARTE[x] && !jolly(x) ? [x] : []); return jolly(k) ? 'jolly' : `${t.indexOf(k) + 1} di ${t.length}`; };
 // Il codice sta dopo «?» e non dopo «#»: alcune chat tagliano la parte dopo «#» e allora tutti i link sembrerebbero uguali.
 const linkStanza = () => location.origin + location.pathname + '?stanza=' + codice;
 const segno = (c = codice) => c.slice(-4).toUpperCase(); // nome breve della stanza, lo vedono tutti e due
@@ -378,9 +379,21 @@ function semaforo() {
 
 function risposta(k, s) {
   const a = S.answers[k]?.[s] || {};
+  if (jolly(k)) return `<div class="r">${viso(s)}<small>${s === S.me ? 'Tu' : esc(nome(s))}</small><b>${a.v ? VOCE : a.n ? esc(a.n) : 'Passo'}</b></div>`;
   return `<div class="r">${viso(s)}<small>${s === S.me ? 'Tu' : esc(nome(s))}</small><b>${a.v ? VOCE : (a.o || []).map(i => esc(CARTE[k].o[i])).join(', ')}</b>${a.n ? `<i>${esc(a.n)}</i>` : ''}</div>`;
 }
+// la jolly: un tarocco da guardare e una risposta libera. Si puo' sempre passare.
+function cartaJolly(k) {
+  const c = CARTE[k], t = testiJolly(S.kind), chi = S.done[k] || [], io = chi.includes(S.me), b = L[k] ||= { o: [], v: false, n: '' };
+  const tit = `<p class="tema">Carta jolly: ${c.tema}</p><h1>${t.q}</h1>`;
+  if (chi.length === 2) return metti(k + 's', `<section class="carta">${testa('Jolly')}${tarocco(k)}<div class="sopra">${tit}<div class="giu"><div class="ris">${risposta(k, 1)}${risposta(k, 2)}</div><p>${t.dopo}</p><button class="b" data-a="avanti">Avanti per entrambi</button></div></div></section>`, c.bg, c.ink);
+  if (io) return metti(k + 'a', `<section class="carta faccia">${testa('Jolly')}${tarocco(k)}<div class="sopra">${tit}<div class="giu">${attesa(S.players[altro()] ? `Fatto. Manca ${esc(nome(altro()))}, poi si scopre insieme.` : 'Fatto. Il gioco continua quando l’altra persona apre il tuo link.')}${rimanda()}</div></div></section>`, c.bg, c.ink);
+  if (L.aperta !== k) return metti(k, `<section class="carta faccia jolly">${testa('Jolly')}${tarocco(k)}<div class="sopra">${tit}<div class="giu"><p>${chi.length ? `${esc(nome(altro()))} ha già guardato questa carta, tocca a te.` : t.sotto}</p><button class="b" data-a="apri">Rispondi</button></div></div></section>`, c.bg, c.ink);
+  metti(k + 'r', `<section class="carta">${testa('Jolly')}${tarocco(k)}<div class="sopra">${tit}<div class="giu"><textarea class="campo" id="nota" rows="2" maxlength="140" aria-label="${t.q}" placeholder="${t.sotto}">${esc(b.n)}</textarea>
+    <button class="b" id="invia" data-a="rispondi" data-k="${k}" ${b.n.trim() ? '' : 'disabled'}>Rispondi in segreto</button><div class="due-b"><button class="b due" data-a="passo" data-k="${k}">Passo</button><button class="b due" style="flex:1" data-a="passo" data-k="${k}" data-v="1">Ne parlo a voce</button></div></div></div></section>`, c.bg, c.ink);
+}
 function carta(k) {
+  if (jolly(k)) return cartaJolly(k);
   const c = CARTE[k], chi = S.done[k] || [], io = chi.includes(S.me), tutti = chi.length === 2, lunga = c.q.length > 60 ? 'lunga' : '';
   const tit = `<p class="tema">${c.tema}</p><h1 class="${lunga}">${c.q}</h1>`;
   if (!tutti && !io && L.aperta !== k) return metti(k, `<section class="carta faccia">${testa(numero(k))}${disegno(c.dis || k)}<div class="sopra">${tit}
@@ -527,6 +540,7 @@ const A = {
     // cartina tornasole: la carta dopo appare subito, le risposte partono in fila
     const p = L.pos, mie = L; L.pos = p + 1; disegna();
     coda = coda.then(async () => { for (let i = 0; ; i++) try { await gioco('game_answer', { p_card: k, p_value: v }); if (k === 't6' && S) suona(S.step ? 'scoperte' : 'tocca'); return; } catch { if (i === 2) { if (L === mie && S) { L.pos = Math.min(L.pos, p); disegna(); } return avviso('Connessione assente. Tocca di nuovo Avanti.'); } await new Promise(r => setTimeout(r, 1000)); } }); },
+  passo(e) { const b = L[e.dataset.k]; b.n = ''; b.v = !!e.dataset.v; return A.rispondi(e); },
   avanti() { const da = S.step; azione(() => gioco('game_next', { p_from: da })); },
   offre(e) { L.offre = +e.dataset.i; document.querySelectorAll('[data-a=offre]').forEach(x => x.setAttribute('aria-pressed', x === e)); },
   proponi() { const k = attuale();
@@ -539,7 +553,7 @@ const A = {
   cancella() { azione(async () => { await rpc('game_delete', { p_code: codice, p_token: token }); mem.del('s.' + codice); mem.del('ultima'); A.casa(); avviso('Stanza cancellata.'); }); },
 };
 $app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) A[b.dataset.a](b); });
-$app.addEventListener('input', e => { const t = e.target, k = S && attuale(); if (t.id === 'nick') L.nick = t.value; if (t.id === 'adulto') L.adulto = t.checked; if (t.dataset.r) R[t.dataset.r] = t.type === 'checkbox' ? t.checked : t.value; if (t.id === 'nota') L[k].n = t.value; if (t.id === 'testo') L['x' + k] = t.value; if (t.id === 'dove') L.dove = t.value; if (t.id === 'quando') L.quando = t.value; });
+$app.addEventListener('input', e => { const t = e.target, k = S && attuale(); if (t.id === 'nick') L.nick = t.value; if (t.id === 'adulto') L.adulto = t.checked; if (t.dataset.r) R[t.dataset.r] = t.type === 'checkbox' ? t.checked : t.value; if (t.id === 'nota') { L[k].n = t.value; if (jolly(k)) document.getElementById('invia').disabled = !t.value.trim(); } if (t.id === 'testo') L['x' + k] = t.value; if (t.id === 'dove') L.dove = t.value; if (t.id === 'quando') L.quando = t.value; });
 $app.addEventListener('submit', e => { e.preventDefault(); azione({ entra, mandaCodice, verifica, completa }[e.target.dataset.f]); });
 addEventListener('hashchange', () => { if (location.hash.slice(1) !== codice || !S) apri(); }); addEventListener('popstate', () => { if (location.hash.slice(1) !== codice) apri(); });
 // Senza https il telefono non permette di condividere ne' di copiare, e avvisa che il sito non e' sicuro: si passa subito a un indirizzo protetto, con le partite aperte.

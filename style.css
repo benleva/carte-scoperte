@@ -111,3 +111,6 @@ label.chk { display: flex; gap: 1.2rem; align-items: center; font-size: 1.55rem;
 .cifre { font-size: 3rem; letter-spacing: .6rem; font-variant-numeric: tabular-nums; }
 .carta a { color: inherit; font-weight: 700; }
 .iscritto { animation: none; grid-template-columns: 1fr; } .iscritto i { grid-column: 1; }
+.tarocco { min-height: 14rem; margin-top: 1rem; filter: drop-shadow(0 .6rem 1.6rem #0009); }
+.jolly .tarocco { animation: volta .8s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes volta { from { transform: perspective(90rem) rotateY(95deg) scale(.85); opacity: 0; } }
