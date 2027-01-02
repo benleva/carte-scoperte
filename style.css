@@ -105,3 +105,6 @@ label.chk { display: flex; gap: 1.2rem; align-items: center; font-size: 1.55rem;
 #nuova .poi { background: none; color: inherit; width: 4rem; padding: 0; }
 .gioco { border: 0; width: 100%; text-align: left; animation: none; grid-template-columns: 1fr; } .gioco b { font-size: 2rem; }
 .gioco i { grid-column: 1; }
+.tarocco { min-height: 14rem; margin-top: 1rem; filter: drop-shadow(0 .6rem 1.6rem #0009); }
+.jolly .tarocco { animation: volta .8s cubic-bezier(.2, .8, .2, 1) backwards; }
+@keyframes volta { from { transform: perspective(90rem) rotateY(95deg) scale(.85); opacity: 0; } }
